@@ -1,0 +1,14 @@
+# Rust build output
+/target
+
+# Local state / secrets (never commit)
+session.json
+state.json
+*.cookie
+.env
+.env.*
+
+# Editor / OS noise
+*.tmp
+*.part
+.DS_Store

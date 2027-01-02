@@ -1,0 +1,63 @@
+{
+  "result": {
+    "songs": [
+      {
+        "album": {
+          "publishTime": 1543766400000,
+          "size": 3,
+          "artist": {
+            "img1v1Url": "https://p2.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+            "musicSize": 0,
+            "albumSize": 0,
+            "img1v1": 0,
+            "name": "",
+            "alias": [],
+            "id": 0,
+            "picId": 0
+          },
+          "copyrightId": 1415923,
+          "name": "起风了",
+          "id": 74715426,
+          "picId": 109951163699673355,
+          "mark": 0,
+          "status": 1
+        },
+        "fee": 8,
+        "duration": 325868,
+        "rtype": 0,
+        "ftype": 0,
+        "artists": [
+          {
+            "img1v1Url": "https://p2.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+            "musicSize": 0,
+            "albumSize": 0,
+            "img1v1": 0,
+            "name": "冯沁苑(买辣椒也用券)",
+            "alias": [],
+            "id": 12085562,
+            "picId": 0
+          }
+        ],
+        "copyrightId": 1415923,
+        "mvid": 0,
+        "name": "起风了",
+        "alias": [
+          "原曲：《ヤキモチ》—高桥优"
+        ],
+        "id": 1330348068,
+        "mark": 17716740096,
+        "status": 0
+      }
+    ],
+    "songCount": 329,
+    "order": []
+  },
+  "code": 200,
+  "trp": {
+    "rules": [
+      "search_tab_song::1385227380::searchAlg$isGlobalQuality$1",
+      "search_tab_song::1475596788::searchAlg$isGlobalQuality$1",
+      "search_tab_song::1330348068::searchAlg$isGlobalQuality$1"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+[package]
+name = "bob"
+version = "1.0.0"
+edition = "2024"
+description = "BOB · 声波星云 — a NetEase Cloud Music player built with Rust and Bevy"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+aes = "0.8.4"
+bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui"] }
+bevy_embedded_assets = "0.17.0"
+dirs = "7.0.0"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+md-5 = "0.10.6"
+qrcode = "0.15.0"
+reqwest = { version = "0.13.6", features = ["form", "json", "query", "stream"] }
+rodio = "0.23.0"
+rtrb = "0.3.2"
+rustfft = "6.4.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+
+[dev-dependencies]
+wiremock = "0.6.5"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

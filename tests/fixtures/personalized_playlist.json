@@ -1,0 +1,46 @@
+{
+  "hasTaste": false,
+  "code": 200,
+  "category": 0,
+  "result": [
+    {
+      "id": 2075587022,
+      "type": 0,
+      "name": "助眠辑 | 自然音，伴灵动乐符萦绕耳畔",
+      "copywriter": "",
+      "picUrl": "https://p2.music.126.net/sixunTcvD_IXeVqxZnpHkA==/109951163452086313.jpg",
+      "canDislike": true,
+      "trackNumberUpdateTime": 1533916733093,
+      "playCount": 30876896.0,
+      "trackCount": 104,
+      "highQuality": true,
+      "alg": "alg_high_quality"
+    },
+    {
+      "id": 919939187,
+      "type": 0,
+      "name": "想开家茶馆，放首民谣给从前",
+      "copywriter": "",
+      "picUrl": "https://p2.music.126.net/OTZ7izmTCziHI19UNogcLQ==/109951163050828782.jpg",
+      "canDislike": true,
+      "trackNumberUpdateTime": 1612934155747,
+      "playCount": 21438216.0,
+      "trackCount": 29,
+      "highQuality": true,
+      "alg": "alg_high_quality"
+    },
+    {
+      "id": 606061417,
+      "type": 0,
+      "name": "『纯音』世界本来很静，喧闹的是人心",
+      "copywriter": "",
+      "picUrl": "https://p2.music.126.net/tq2fMWkShhtIVpwW77_Q7A==/18713687906560937.jpg",
+      "canDislike": true,
+      "trackNumberUpdateTime": 1715230365743,
+      "playCount": 21699618.0,
+      "trackCount": 46,
+      "highQuality": false,
+      "alg": "alg_high_quality"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "result": {
+    "playlists": [
+      {
+        "id": 17461074468,
+        "name": "华语经典100首，总有回忆上心头",
+        "coverImgUrl": "http://p1.music.126.net/6-wDB2Dxhgqm6rYS2QwqBw==/109951172317803247.jpg",
+        "creator": {
+          "nickname": "请叫我快乐冠军",
+          "userId": 8557921139,
+          "userType": 0,
+          "avatarUrl": null,
+          "authStatus": 0,
+          "expertTags": null,
+          "experts": null
+        },
+        "subscribed": false,
+        "trackCount": 99,
+        "userId": 8557921139,
+        "playCount": 23607296,
+        "bookCount": 126206,
+        "specialType": 0,
+        "officialTags": null,
+        "action": null,
+        "actionType": null,
+        "recommendText": null,
+        "score": null,
+        "officialPlaylistTitle": null,
+        "playlistType": "UGC",
+        "description": "每一首都是经典",
+        "highQuality": false
+      }
+    ],
+    "playlistCount": 519
+  },
+  "code": 200
+}
