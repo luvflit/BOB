@@ -9,11 +9,45 @@
 - **玻璃 UI**：两级离屏模糊（1/5、1/10）采样真实舞台背景，叠加 SDF 圆角、边缘折射、色散与边缘高光。
 - **完整播放器**：发现、搜索（单曲/歌单）、歌单详情、正在播放、同步歌词、音乐库、播放队列、扫码登录、账号歌单、本地持久化。
 
-![BOB：发现页播放中](artifacts/screenshots/m2-discover-playing.png)
+![BOB：发现页播放中（打磨后）](artifacts/screenshots/m4-polish-default.png)
 
 ## 当前状态
 
 **v1.0：M0–M3 全部完成。**
+
+### 视觉精致度提升（v1.3，最新）
+
+针对“界面不够精致”的反馈，完成了第一轮系统性打磨：
+
+- **统一图标体系**：新增 `assets/icons/` 下 28 个 64×64 白色透明底 PNG 图标，由 `src/ui/icons.rs` 的 `IconLibrary` / `Icon` 统一管理，并用 `ImageNode.color` 着色。
+  - 覆盖：导航（发现/搜索/正在播放/音乐库）、喜欢/历史、降低动态效果、上一首/播放/暂停/下一首、循环/单曲循环、音量、歌词、队列、返回/前进、刷新、用户、云、最小化/最大化/还原/关闭等。
+  - 移除了全部作为图标使用的文字字符（`发/搜/播/库/喜/近/|◀/▶|/词/≡/×/♥` 等）。
+  - 播放键、红心、循环模式图标随状态实时切换。
+- **字体与对比度**：新增 Noto Sans CJK SC **Medium** 字重（共 Regular / Medium / Bold 三个字重）。
+  - 次要文字不透明度 `0.66 → 0.72`
+  - 辅助文字 `0.45 → 0.58`
+  - 弱提示 `0.30 → 0.44`
+  - 面板上辅助文字对比度由约 `3.62:1` 提升到约 `4.87:1`（AA 通过）
+  - 按钮、标签、导航非激活态改用 Medium；标题保留 Bold。
+- **右侧「正在播放」面板重排**
+  - 增加 64×64 圆角封面缩略图（与播放坞共享同一封面材质）
+  - 歌词区从 5 行扩展到 7 行，当前句固定居中（slot 3），当前句 20px Bold + 青色竖条，邻近句 15px Medium，其它句 13.5px
+  - 过滤作词 / 作曲 / 编曲 / 制作人 / 混音 / 母带等 credits 行（`src/lyric.rs::is_credit_line`），不再把元数据当歌词
+  - 增加「LRC · 网易云音乐 / 完整歌词 ›」入口
+- **底部播放坞重做**
+  - 统一的 34px 图标按钮（上一首 / 下一首 / 歌词 / 队列）与 42px 播放键
+  - 循环模式改为「图标 + 当前模式文字」胶囊
+  - 增加音量图标；进度条滑块从 10px 增至 11px，时间文字提升到 11.5px
+  - 全部主要按钮增加 hover 反馈
+- **发现页卡片统一结构**
+  - 顶部：编号 + 类型标签（每日推荐 / 推荐歌单）+ 动作 + 箭头图标
+  - 中部：标题
+  - 底部：指标描述 + 迷你均衡器
+  - 三张卡片语义一致，不再出现“新歌卡片显示歌名、歌单卡片显示播放量”的混搭
+  - 窄宽度下按 11 字符截断，避免标题与动作文字重叠
+- **完整歌词页修复**：全屏「正在播放」页在重建后能正确填充 7 行歌词（`NowPlayingKey` 纳入 revision 与实体数量），并随当前句滚动。
+- **hover 反馈**：侧边栏导航、迷你入口、账号卡片、播放坞控制、列表行、模式按钮、标题栏按钮均加入 hover 背景变化。
+- 本轮的“前 / 后”对照可查看 `artifacts/screenshots/m3-default.png`（打磨前）与 `artifacts/screenshots/m4-polish-default.png`（打磨后）。
 
 | 里程碑 | 状态 | 主要内容 |
 |---|---|---|
@@ -75,30 +109,25 @@
 
 | 正在播放全屏页 | 播放队列抽屉 |
 |---|---|
-| ![正在播放](artifacts/screenshots/m2-nowplaying.png) | ![播放队列](artifacts/screenshots/m2-queue.png) |
+| ![正在播放](artifacts/screenshots/m4-polish-nowplaying.png) | ![播放队列](artifacts/screenshots/m4-polish-queue.png) |
 
-| 音乐库（我喜欢的音乐） | 搜索歌单 Tab |
+| 音乐库（我喜欢的音乐） | 搜索并播放 |
 |---|---|
-| ![音乐库](artifacts/screenshots/m2-library.png) | ![搜索歌单](artifacts/screenshots/m2-playlists.png) |
+| ![音乐库](artifacts/screenshots/m4-polish-library.png) | ![搜索并播放](artifacts/screenshots/m4-polish-search.png) |
+
+| 搜索歌单 Tab | 歌单详情（热歌榜） |
+|---|---|
+| ![搜索歌单](artifacts/screenshots/m4-polish-playlists.png) | ![歌单详情](artifacts/screenshots/m4-polish-playlist.png) |
 
 | 黑胶模式 | 极光模式 |
 |---|---|
-| ![黑胶模式](artifacts/screenshots/m2-vinyl.png) | ![极光模式](artifacts/screenshots/m2-aurora.png) |
+| ![黑胶模式](artifacts/screenshots/m4-polish-vinyl.png) | ![极光模式](artifacts/screenshots/m4-polish-aurora.png) |
 
-| 搜索并播放 | 歌单详情（热歌榜） |
+| 扫码登录（真实接口，等待扫码） | 最大化（1706×993 逻辑像素） |
 |---|---|
-| ![搜索并播放](artifacts/screenshots/m2-search-playing.png) | ![歌单详情](artifacts/screenshots/m2-playlist.png) |
+| ![扫码登录](artifacts/screenshots/m4-polish-login.png) | ![最大化](artifacts/screenshots/m4-polish-maximized.png) |
 
-| 扫码登录（真实接口，等待扫码） | 重启后恢复上次歌曲（不自动播放） |
-|---|---|
-| ![扫码登录](artifacts/screenshots/m3-login.png) | ![恢复状态](artifacts/screenshots/m3-restored.png) |
-
-
-| 最大化尺寸（1706×993 逻辑像素）：发现页 | 最大化尺寸：搜索页 |
-|---|---|
-| ![最大化发现页](artifacts/screenshots/m3-maximized.png) | ![最大化搜索页](artifacts/screenshots/m3-maximized-search.png) |
-
-历史阶段截图：`artifacts/screenshots/m0.png`、`artifacts/screenshots/m1-*.png`。
+历史阶段截图：`artifacts/screenshots/m0.png`、`m1-*.png`、`m2-*.png`、`m3-*.png`、`m4-polish-*.png`。
 
 ## 运行
 
@@ -200,7 +229,7 @@ cargo run -- --play-ids 28815250,1330348068 --exit-after 10
 ```text
 cargo fmt --check                                       通过
 cargo clippy --all-targets -- -D warnings              通过
-cargo test                                               138 个测试：136 passed，2 ignored（真实网络/真实声卡）
+cargo test                                               139 个测试：137 passed，2 ignored（真实网络/真实声卡）
 cargo test -- --ignored                                 2 passed（含真实 EAPI 二维码 key 获取与 801 轮询）
 cargo build --release                                   成功
 ```
@@ -288,7 +317,8 @@ cd /tmp && BOB_CONFIG_DIR=/tmp/bob-cfg-release-final \
 ├── docs/
 │   └── DESIGN.md                  # 设计文档（v1.0，含 M0–M3 验收记录）
 ├── assets/
-│   ├── fonts/                     # Noto Sans CJK SC（Regular / Bold）+ OFL.txt
+│   ├── fonts/                     # Noto Sans CJK SC（Regular / Medium / Bold）+ OFL.txt
+│   ├── icons/                     # 28 个 64×64 白色透明底图标（ImageNode 着色）
 │   ├── shaders/
 │   │   ├── abyss.wesl             # L0 深空极光背景 + 程序化光尘
 │   │   ├── orb.wesl               # L1 封面星球 / 黑胶唱片
@@ -318,7 +348,8 @@ cd /tmp && BOB_CONFIG_DIR=/tmp/bob-cfg-release-final \
 │   ├── state/
 │   │   └── mod.rs                 # AppState、队列/自动跳过/登录/动作函数/自动化场景
 │   ├── ui/
-│   │   ├── mod.rs                 # UI 插件、组件标记、通用工具
+│   │   ├── mod.rs                 # UI 插件、组件标记、通用工具、HoverFeedbackExt
+│   │   ├── icons.rs               # Icon 枚举、IconLibrary、icon() 辅助函数
 │   │   ├── shell.rs               # 侧边栏、搜索框、正在播放面板、播放坞、Toast、登录遮罩
 │   │   ├── dynamic.rs             # 发现、搜索、歌单、正在播放页、音乐库、队列、登录弹窗
 │   │   ├── sync.rs                # 事件消费、输入、快捷键、标签/歌词/导航/登录状态同步
@@ -331,7 +362,7 @@ cd /tmp && BOB_CONFIG_DIR=/tmp/bob-cfg-release-final \
 │       ├── palette.rs             # 默认调色板、封面取色、调色板过渡
 │       └── stage.rs               # 极光/星球/星环材质与实体
 ├── tests/fixtures/                # 真实接口响应样本（JSON）
-└── artifacts/screenshots/         # m0.png、m1-*.png、m2-*.png、m3-*.png
+└── artifacts/screenshots/         # m0.png、m1-*.png、m2-*.png、m3-*.png、m4-polish-*.png
 ```
 
 ## 文档

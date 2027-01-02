@@ -1,8 +1,8 @@
 # BOB · 网易云音乐播放器设计文档
 
-> **版本**：v1.2（M0–M3 验收记录 + 扫码登录风控修复 + 响应式布局 / 自定义标题栏）
+> **版本**：v1.3（M0–M3 验收记录 + 登录/布局修复 + 视觉精致度打磨）
 > **日期**：2027-01-02
-> **状态**：M0 视觉垂直切片、M1 数据与播放、M2 完整界面与体验、M3 登录与打磨均已完成；扫码登录增加新版 EAPI 客户端通道与手动导入 Cookie 兜底；窗口支持最大化/缩放自适应与自绘玻璃标题栏
+> **状态**：M0–M3 全部完成；扫码登录增加 EAPI 客户端通道与手动导入 Cookie 兜底；窗口支持最大化/缩放自适应与自绘玻璃标题栏；完成第一轮视觉精致度提升（统一图标、三字重字体、对比度、右侧面板/播放坞/卡片重排、hover 反馈）
 > **项目名**：BOB
 > **视觉主题**：声波星云 / Sonic Nebula
 
@@ -71,6 +71,9 @@
 | D14 | 红心同步 | **仅本地收藏**；不实现 weapi 红心写回（M3 可选项，未做） | 避免引入额外加密与账号写操作风险 |
 | D15 | 扫码登录通道 | **EAPI 客户端通道（interfacepc.music.163.com）优先，旧 API 表单回退**；二维码 URL 带 `chainId` | 旧裸表单容易被网易云登录风控（-462 / -460 / 8810 / 8821）拦截 |
 | D16 | 登录兜底 | 弹窗内提供 **手动导入 Cookie** 输入框（可粘贴 `MUSIC_U=...; __csrf=...` 或 `Cookie:` 串） | 扫码被风控时仍可登录，不必修改代码或依赖第三方服务 |
+| D17 | 图标体系 | **统一 PNG 矢量风格图标**（`assets/icons/`，64×64 白色透明底，`ImageNode.color` 着色，`IconLibrary` 管理） | 不再用 `发/搜/播/库/|◀/▶|/≡/♥` 等文字字符当图标 |
+| D18 | 字体与对比度 | Noto Sans CJK SC **Regular / Medium / Bold** 三字重；次级文字 72%、辅助文字 58%、弱提示 44% 不透明度 | 建立更清晰的字重层级，并让辅助文字达到约 4.87:1 对比度 |
+| D19 | 交互反馈 | 导航、账号卡片、播放坞控制、模式按钮、列表行、标题栏按钮统一 hover 背景反馈 | 让界面在鼠标交互时有可见响应 |
 
 ---
 
@@ -274,7 +277,8 @@
 ├── README.md
 ├── docs/DESIGN.md                 # 本文件
 ├── assets/
-│   ├── fonts/                     # NotoSansCJKsc-Regular.otf、-Bold.otf、OFL.txt
+│   ├── fonts/                     # NotoSansCJKsc-Regular.otf、-Medium.otf、-Bold.otf、OFL.txt
+│   ├── icons/                     # 28 个统一风格图标（compass/search/disc/library/play/pause/...）
 │   ├── shaders/
 │   │   ├── abyss.wesl             # L0 极光 / 星云背景
 │   │   ├── orb.wesl               # L1 封面星球：SDF + 折射 + 色散 + 高光
@@ -309,7 +313,8 @@
 │   │   ├── palette.rs             # 默认调色板、封面取色、过渡
 │   │   └── stage.rs               # 极光 / 星球 / 星环材质与实体
 │   ├── ui/
-│   │   ├── mod.rs                 # UI 插件、组件标记、通用工具
+│   │   ├── mod.rs                 # UI 插件、组件标记、通用工具、HoverFeedbackExt
+│   │   ├── icons.rs               # Icon 枚举、IconLibrary、icon() 辅助函数
 │   │   ├── theme.rs               # 颜色 Token
 │   │   ├── shell.rs               # 侧边栏、搜索框、正在播放面板、播放坞、Toast
 │   │   ├── dynamic.rs             # 发现卡片、搜索面板、歌单详情重建
@@ -727,7 +732,7 @@ pub trait MusicSource: Send + Sync {
   - **持久化**：`src/persist.rs` 读写 `state.json` 与 `session.json`；启动恢复红心、最近播放、队列、当前歌曲、音量、静音、循环模式、舞台模式、降低动态效果；不自动播放，仅恢复封面与歌词；退出时立即写入。
   - **登录态校验**：启动时若存在 Cookie 则请求账号接口；无效 / 过期时自动清除 `session.json` 并提示重新登录。
   - **可访问性**：侧边栏「降低动态效果」开关。
-- **自动化检查**：`cargo fmt --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过；`cargo test` 共 138 个测试：136 passed、2 ignored；`cargo test -- --ignored` 2 passed（含真实 EAPI `qr_key` 获取与 801 轮询）。
+- **自动化检查**：`cargo fmt --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过；`cargo test` 共 139 个测试：137 passed、2 ignored；`cargo test -- --ignored` 2 passed（含真实 EAPI `qr_key` 获取与 801 轮询）。
 - **扫码登录风控修复（追加验证）**：
   - EAPI 客户端通道在真实 `interfacepc.music.163.com` 上验证成功（`qr_key_eapi` + `qr_check_eapi` 均通过，live_netease_smoke）。
   - 旧 API 返回 `-462` / `8821` 等风控码时映射为 `SourceErrorKind::RiskControl`，界面提示「登录触发安全风控，请稍后重试或手动导入 Cookie」；403 / 429 / 503 同样按风控提示。
@@ -754,6 +759,29 @@ pub trait MusicSource: Send + Sync {
   - 未启用 HDR / Bloom 后处理。
   - 歌词翻译未展示、点击歌词跳转未实现。
   - 未在 Windows / macOS 上构建或运行。
+
+**视觉精致度提升（v1.3，2027-01-02）：**
+
+- **问题诊断**（基于用户截图 + 代码审计）：
+  - 图标缺失：全部用文字字符（`发/搜/播/库/喜/近/|◀/▶|/词/≡/×/♥`）。
+  - 字体层级单薄：只有 Regular/Bold 两个字重，10–11px 小字对比度不足（`text_tertiary` 约 3.62:1、`text_hint` 约 2.43:1）。
+  - 右侧正在播放面板内容稀疏，5 行歌词未填满，且把作词/作曲/编曲/制作人当歌词显示。
+  - 播放坞控件视觉重量不一致，上一首/下一首/歌词/队列等是文字符号。
+  - 发现页三张卡片语义不一致（新歌卡片显示歌名，歌单卡片显示曲目数/播放量），窄宽度下标题与“打开”重叠。
+  - 多数可点击控件没有 hover 反馈。
+- **修复**：
+  - 新增 `assets/icons/` 28 个图标与 `src/ui/icons.rs`（`Icon`、`IconLibrary`、`icon()`），导航、播放坞、标题栏、列表行、按钮全部改用图标；播放/暂停、红心、循环模式通过 `DynamicIcon` 实时切换。
+  - 新增 `NotoSansCJKsc-Medium.otf`；`UiFonts` 提供 `regular/medium/bold`；调整颜色 alpha：secondary 0.72、tertiary 0.58、hint 0.44。面板上实测：primary 10.26:1、secondary 6.59:1、tertiary 4.87:1、hint 3.49:1。
+  - 右侧正在播放面板：增加 64×64 封面缩略图；歌词槽位 5 → 7，当前句固定居中（20px Bold + 青色竖条），邻近句 15px Medium，其它 13.5px；新增「LRC · 网易云音乐 / 完整歌词」入口。
+  - 歌词解析过滤制作人员行：`src/lyric.rs::is_credit_line`（支持半角/全角冒号，覆盖作词、作曲、编曲、制作人、混音、母带、和声、录音、吉他、贝斯、鼓、弦乐、OP、SP、ISRC 等）。
+  - 播放坞：34px 图标按钮 + 42px 播放键；循环模式为「图标 + 当前模式文字」；增加音量图标；进度滑块 10 → 11px，时间文字 10.5 → 11.5px；全部按钮 hover 反馈。
+  - 发现页卡片统一为：顶部（编号 + 类型标签 + 动作 + 箭头）、中部标题、底部指标 + 迷你均衡器；标题在 11 字符处截断，避免与动作文字重叠。
+  - 新增 `HoverFeedbackExt`（`src/ui/mod.rs`），统一 hover 背景反馈并应用到导航、账号卡片、列表行、播放坞、模式按钮、标题栏按钮等。
+  - 修复全屏「正在播放」页重建后歌词不显示：`NowPlayingKey` 加入 `revision` 与 `entity_count`。
+- **验证**：
+  - `cargo fmt --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过；`cargo test` 共 139 个测试：137 passed、2 ignored；`cargo test -- --ignored` 2 passed。
+  - 纯 Wayland 下重新运行并截图：`artifacts/screenshots/m4-polish-default.png`、`m4-polish-search.png`、`m4-polish-nowplaying.png`、`m4-polish-queue.png`、`m4-polish-library.png`、`m4-polish-playlists.png`、`m4-polish-playlist.png`、`m4-polish-vinyl.png`、`m4-polish-aurora.png`、`m4-polish-login.png`、`m4-polish-maximized.png`；全部退出码 `0`。
+  - 打磨前对照：`artifacts/screenshots/m3-default.png`。
 
 **最终完成定义（Definition of Done）：**
 
@@ -857,7 +885,8 @@ pub trait MusicSource: Send + Sync {
 
 | 资源 | 来源 | 许可证 |
 |---|---|---|
-| 中文字体 | Noto Sans CJK SC（Regular / Bold OTF，位于 `assets/fonts/`） | SIL Open Font License 1.1 |
+| 中文字体 | Noto Sans CJK SC（Regular / Medium / Bold OTF，位于 `assets/fonts/`） | SIL Open Font License 1.1 |
+| UI 图标 | 项目内生成的 28 个 PNG 图标（`assets/icons/`，白色透明底，由 `ImageNode.color` 着色） | 随项目（GPL-3.0） |
 | 默认封面 | 项目内生成（`assets/textures/cover_demo.png`） | 随项目 |
 
 ---
@@ -931,3 +960,4 @@ M0–M3 已全部完成。后续可选增强（不在本次交付内）：
 | v1.0 | 2027-01-02 | 记录 M3 完成情况：扫码登录、Cookie 会话与 0600 session.json、账号资料、网易云歌单、state.json/session.json 持久化与启动恢复、登录态失效清理、降低动态效果开关；补充 M3 验收记录与最终取舍 |
 | v1.1 | 2027-01-02 | 修复扫码登录提示「服务不可用」：二维码登录改用 EAPI 客户端通道并带 `chainId`，旧通道回退；风控码（-462/-460/8810/8821 等）明确提示；新增手动导入 Cookie 兜底；普通 API 请求登录后自动补充 `os=pc; appver=...` |
 | v1.2 | 2027-01-02 | 修复最大化 UI 错乱：新增 `LayoutSlot` / `sync_layout` 响应式布局与 `--window-size` 参数；新增自绘玻璃标题栏（无边框窗口、拖动、最大化/还原、最小化、关闭、边缘缩放热区），舞台中心更新为 `(-56, 77)` |
+| v1.3 | 2027-01-02 | 视觉精致度提升：统一 28 个图标、增加 Medium 字重与对比度调整、右侧面板 7 行居中歌词 + 封面缩略图、过滤歌词 credits、播放坞与发现页卡片重排、hover 反馈、修复全屏歌词重建后不显示 |

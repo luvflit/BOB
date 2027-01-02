@@ -20,19 +20,25 @@ use crate::state::{
 };
 use crate::visual::glass::GlassLibrary;
 
+use super::icons::{Icon, IconLibrary, icon};
 use super::theme::*;
 use super::{
-    BarTarget, ContentPanel, DiscoverCardsRoot, DynamicLabel, LayoutSlot, LoginModalRoot,
-    ModeButton, ModeButtonLabel, NavChip, NavLabel, NavRow, NavTarget, NowPlayingPanel, Panels,
-    ProgressTrack, QueuePanel, SearchInput, SearchPlaceholder, ToastRoot, ToastText, UiFonts,
-    VolumeTrack, spacer, spawn_text,
+    BarTarget, ContentPanel, DiscoverCardsRoot, DynamicIcon, DynamicLabel, HoverFeedbackExt,
+    LayoutSlot, LoginModalRoot, ModeButton, ModeButtonLabel, NavChip, NavLabel, NavRow, NavTarget,
+    NowPlayingPanel, Panels, ProgressTrack, QueuePanel, SearchInput, SearchPlaceholder, ToastRoot,
+    ToastText, UiFonts, VolumeTrack, spacer, spawn_text,
 };
 
 // ---------------------------------------------------------------------------
 // 入口
 // ---------------------------------------------------------------------------
 
-pub fn setup_ui(mut commands: Commands, fonts: Res<UiFonts>, glass: Res<GlassLibrary>) {
+pub fn setup_ui(
+    mut commands: Commands,
+    fonts: Res<UiFonts>,
+    glass: Res<GlassLibrary>,
+    icons: Res<super::icons::IconLibrary>,
+) {
     commands
         .spawn((
             Node {
@@ -46,15 +52,15 @@ pub fn setup_ui(mut commands: Commands, fonts: Res<UiFonts>, glass: Res<GlassLib
             Pickable::IGNORE,
         ))
         .with_children(|root| {
-            spawn_sidebar(root, &fonts, &glass);
-            spawn_search_bar(root, &fonts, &glass);
+            spawn_sidebar(root, &fonts, &glass, &icons);
+            spawn_search_bar(root, &fonts, &glass, &icons);
             spawn_status_pill(root, &fonts, &glass);
-            spawn_now_playing(root, &fonts, &glass);
+            spawn_now_playing(root, &fonts, &glass, &icons);
             spawn_content_roots(root, &glass);
-            spawn_dock(root, &fonts, &glass);
+            spawn_dock(root, &fonts, &glass, &icons);
             spawn_toast(root, &fonts);
             spawn_login_overlay(root);
-            spawn_title_bar(root, &fonts, &glass);
+            spawn_title_bar(root, &fonts, &glass, &icons);
             spawn_resize_grips(root);
         });
 }
@@ -63,17 +69,28 @@ pub fn setup_ui(mut commands: Commands, fonts: Res<UiFonts>, glass: Res<GlassLib
 // 侧边栏
 // ---------------------------------------------------------------------------
 
-fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLibrary) {
+#[derive(Clone, Copy)]
+enum SidebarAction {
+    Liked,
+    Recent,
+}
+
+fn spawn_sidebar(
+    root: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    glass: &GlassLibrary,
+    icons: &IconLibrary,
+) {
     root.spawn((
         LayoutSlot::Sidebar,
         Node {
             position_type: PositionType::Absolute,
             left: px(28.0),
-            top: px(28.0),
+            top: px(52.0),
             width: px(232.0),
-            height: px(844.0),
+            height: px(824.0),
             border_radius: BorderRadius::all(px(32.0)),
-            padding: UiRect::axes(px(20.0), px(22.0)),
+            padding: UiRect::axes(px(18.0), px(22.0)),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Stretch,
             ..default()
@@ -86,15 +103,16 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: px(12.0),
+            padding: UiRect::left(px(2.0)),
             ..default()
         })
         .with_children(|brand| {
             brand
                 .spawn((
                     Node {
-                        width: px(42.0),
-                        height: px(42.0),
-                        border_radius: BorderRadius::all(px(14.0)),
+                        width: px(40.0),
+                        height: px(40.0),
+                        border_radius: BorderRadius::all(px(13.0)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         flex_shrink: 0.0,
@@ -103,7 +121,7 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
                     BackgroundColor(Color::srgba(0.545, 0.914, 1.0, 0.95)),
                 ))
                 .with_children(|mark| {
-                    spawn_text(mark, &fonts.bold, "B", 22.0, ink_deep());
+                    spawn_text(mark, &fonts.bold, "B", 21.0, ink_deep());
                 });
 
             brand
@@ -113,129 +131,109 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
                     ..default()
                 })
                 .with_children(|col| {
-                    spawn_text(col, &fonts.bold, "BOB", 27.0, text_primary());
-                    spawn_text(col, &fonts.regular, "网易云音乐", 11.5, text_tertiary());
+                    spawn_text(col, &fonts.bold, "BOB", 26.0, text_primary());
+                    spawn_text(col, &fonts.medium, "网易云音乐", 11.0, text_tertiary());
                 });
         });
 
-        spacer(p, 28.0);
-        spawn_text(p, &fonts.bold, "探索", 10.5, text_tertiary());
-        spacer(p, 10.0);
-
-        nav_item(p, fonts, "发", "发现", NavTarget::Discover, true);
-        nav_item(p, fonts, "搜", "搜索", NavTarget::Search, false);
-        nav_item(p, fonts, "播", "正在播放", NavTarget::NowPlaying, false);
-        nav_item(p, fonts, "库", "音乐库", NavTarget::Library, false);
-
         spacer(p, 26.0);
-        spawn_text(p, &fonts.bold, "我的音乐", 10.5, text_tertiary());
+        spawn_text(p, &fonts.medium, "探索", 11.0, text_tertiary());
+        spacer(p, 8.0);
+
+        nav_item(
+            p,
+            fonts,
+            icons,
+            Icon::Discover,
+            "发现",
+            NavTarget::Discover,
+            true,
+        );
+        nav_item(
+            p,
+            fonts,
+            icons,
+            Icon::Search,
+            "搜索",
+            NavTarget::Search,
+            false,
+        );
+        nav_item(
+            p,
+            fonts,
+            icons,
+            Icon::NowPlaying,
+            "正在播放",
+            NavTarget::NowPlaying,
+            false,
+        );
+        nav_item(
+            p,
+            fonts,
+            icons,
+            Icon::Library,
+            "音乐库",
+            NavTarget::Library,
+            false,
+        );
+
+        spacer(p, 24.0);
+        spawn_text(p, &fonts.medium, "我的音乐", 11.0, text_tertiary());
+        spacer(p, 8.0);
+
+        sidebar_mini_row(
+            p,
+            fonts,
+            icons,
+            Icon::Heart,
+            "我喜欢的音乐",
+            Some(DynamicLabel::LikedCount),
+            SidebarAction::Liked,
+        );
+        sidebar_mini_row(
+            p,
+            fonts,
+            icons,
+            Icon::History,
+            "最近播放",
+            None,
+            SidebarAction::Recent,
+        );
+
         spacer(p, 10.0);
 
-        // 我喜欢的音乐（本地红心数量）
-        p.spawn(Node {
-            height: px(36.0),
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: px(12.0),
-            padding: UiRect::axes(px(12.0), px(0.0)),
-            ..default()
-        })
+        // 降低动态效果（无障碍开关）
+        p.spawn((
+            Node {
+                height: px(36.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(10.0),
+                padding: UiRect::axes(px(10.0), px(0.0)),
+                border_radius: BorderRadius::all(px(12.0)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.035)),
+        ))
+        .hover_background(
+            Color::srgba(1.0, 1.0, 1.0, 0.035),
+            Color::srgba(1.0, 1.0, 1.0, 0.075),
+        )
         .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
-            open_library_tab(&mut state, LibraryTab::Liked);
+            toggle_reduced_motion(&mut state);
         })
         .with_children(|row| {
-            row.spawn((
-                Node {
-                    width: px(24.0),
-                    height: px(24.0),
-                    border_radius: BorderRadius::all(px(8.0)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.06)),
-            ))
-            .with_children(|chip| {
-                spawn_text(chip, &fonts.bold, "喜", 10.5, text_tertiary());
-            });
-
-            spawn_text(row, &fonts.regular, "我喜欢的音乐", 13.5, text_secondary());
-
+            row.spawn(icon(icons, Icon::ReducedMotion, text_tertiary(), 15.0));
+            spawn_text(row, &fonts.regular, "降低动态效果", 12.5, text_secondary());
             row.spawn(Node {
                 flex_grow: 1.0,
                 ..default()
             });
             row.spawn((
-                DynamicLabel::LikedCount,
-                Text::new("0"),
-                TextFont {
-                    font: fonts.regular.clone().into(),
-                    font_size: FontSize::Px(11.5),
-                    ..default()
-                },
-                TextColor(text_tertiary()),
-                TextLayout::no_wrap(),
-                Pickable::IGNORE,
-            ));
-        });
-
-        // 最近播放
-        p.spawn(Node {
-            height: px(36.0),
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: px(12.0),
-            padding: UiRect::axes(px(12.0), px(0.0)),
-            ..default()
-        })
-        .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
-            open_library_tab(&mut state, LibraryTab::Recent);
-        })
-        .with_children(|row| {
-            row.spawn((
-                Node {
-                    width: px(24.0),
-                    height: px(24.0),
-                    border_radius: BorderRadius::all(px(8.0)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.06)),
-            ))
-            .with_children(|chip| {
-                spawn_text(chip, &fonts.bold, "近", 10.5, text_tertiary());
-            });
-            spawn_text(row, &fonts.regular, "最近播放", 13.5, text_secondary());
-        });
-
-        spacer(p, 8.0);
-
-        // 降低动态效果（无障碍开关）
-        p.spawn((
-            Node {
-                height: px(34.0),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::axes(px(12.0), px(0.0)),
-                border_radius: BorderRadius::all(px(11.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.035)),
-        ))
-        .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
-            toggle_reduced_motion(&mut state);
-        })
-        .with_children(|row| {
-            spawn_text(row, &fonts.regular, "降低动态效果", 12.0, text_secondary());
-            row.spawn((
                 DynamicLabel::MotionLabel,
                 Text::new("关"),
                 TextFont {
-                    font: fonts.bold.clone().into(),
+                    font: fonts.medium.clone().into(),
                     font_size: FontSize::Px(11.0),
                     ..default()
                 },
@@ -256,13 +254,14 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(11.0),
-                padding: UiRect::all(px(12.0)),
+                column_gap: px(10.0),
+                padding: UiRect::all(px(10.0)),
                 border_radius: BorderRadius::all(px(18.0)),
                 ..default()
             },
             BackgroundColor(fill_glass_soft()),
         ))
+        .hover_background(fill_glass_soft(), Color::srgba(1.0, 1.0, 1.0, 0.095))
         .observe(
             |_: On<PointerClick>,
              mut state: ResMut<AppState>,
@@ -284,13 +283,14 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
                 BackgroundColor(Color::srgba(0.608, 0.549, 1.0, 0.42)),
             ))
             .with_children(|avatar| {
-                spawn_text(avatar, &fonts.bold, "B", 15.0, text_primary());
+                avatar.spawn(icon(icons, Icon::User, text_primary(), 17.0));
             });
 
             card.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: px(2.0),
                 flex_grow: 1.0,
+                min_width: px(0.0),
                 ..default()
             })
             .with_children(|col| {
@@ -298,7 +298,7 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
                     DynamicLabel::AccountName,
                     Text::new("未登录"),
                     TextFont {
-                        font: fonts.bold.clone().into(),
+                        font: fonts.medium.clone().into(),
                         font_size: FontSize::Px(13.5),
                         ..default()
                     },
@@ -311,7 +311,7 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
                     Text::new("扫码登录网易云音乐"),
                     TextFont {
                         font: fonts.regular.clone().into(),
-                        font_size: FontSize::Px(10.0),
+                        font_size: FontSize::Px(10.5),
                         ..default()
                     },
                     TextColor(text_tertiary()),
@@ -320,10 +320,10 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
                 ));
             });
 
-            spawn_text(card, &fonts.regular, "›", 19.0, text_secondary());
+            card.spawn(icon(icons, Icon::ChevronRight, text_tertiary(), 14.0));
         });
 
-        spacer(p, 14.0);
+        spacer(p, 12.0);
         p.spawn(Node {
             width: percent(100.0),
             justify_content: JustifyContent::Center,
@@ -334,17 +334,71 @@ fn spawn_sidebar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Glass
                 row,
                 &fonts.regular,
                 "BOB v1.0 · 声波星云",
-                10.0,
+                10.5,
                 text_hint(),
             );
         });
     });
 }
 
+fn sidebar_mini_row(
+    parent: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+    icon_kind: Icon,
+    label: &str,
+    count_label: Option<DynamicLabel>,
+    action: SidebarAction,
+) {
+    parent
+        .spawn((
+            Node {
+                height: px(36.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(10.0),
+                padding: UiRect::axes(px(10.0), px(0.0)),
+                border_radius: BorderRadius::all(px(12.0)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        ))
+        .hover_background(Color::NONE, Color::srgba(1.0, 1.0, 1.0, 0.055))
+        .observe(
+            move |_: On<PointerClick>, mut state: ResMut<AppState>| match action {
+                SidebarAction::Liked => open_library_tab(&mut state, LibraryTab::Liked),
+                SidebarAction::Recent => open_library_tab(&mut state, LibraryTab::Recent),
+            },
+        )
+        .with_children(|row| {
+            row.spawn(icon(icons, icon_kind, text_tertiary(), 15.0));
+            spawn_text(row, &fonts.regular, label, 13.0, text_secondary());
+            if let Some(label_kind) = count_label {
+                row.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                });
+                row.spawn((
+                    label_kind,
+                    Text::new("0"),
+                    TextFont {
+                        font: fonts.medium.clone().into(),
+                        font_size: FontSize::Px(11.5),
+                        ..default()
+                    },
+                    TextColor(text_tertiary()),
+                    TextLayout::no_wrap(),
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+}
+
 fn nav_item(
     parent: &mut ChildSpawnerCommands,
     fonts: &UiFonts,
-    glyph: &str,
+    icons: &IconLibrary,
+    icon_kind: Icon,
     label: &str,
     target: NavTarget,
     active: bool,
@@ -354,17 +408,17 @@ fn nav_item(
     } else {
         Color::NONE
     };
-    let chip_background = if active {
-        Color::srgba(0.545, 0.914, 1.0, 0.22)
+    let hover_background_color = if active {
+        fill_nav_active()
     } else {
-        Color::srgba(1.0, 1.0, 1.0, 0.06)
+        Color::srgba(1.0, 1.0, 1.0, 0.055)
     };
     let label_color = if active {
         text_primary()
     } else {
         text_secondary()
     };
-    let glyph_color = if active {
+    let icon_color = if active {
         accent_ice()
     } else {
         text_tertiary()
@@ -377,13 +431,14 @@ fn nav_item(
                 height: px(42.0),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(12.0),
-                padding: UiRect::axes(px(12.0), px(0.0)),
+                column_gap: px(10.0),
+                padding: UiRect::axes(px(11.0), px(0.0)),
                 border_radius: BorderRadius::all(px(14.0)),
                 ..default()
             },
             BackgroundColor(background),
         ))
+        .hover_background(background, hover_background_color)
         .observe(
             move |_: On<PointerClick>, mut state: ResMut<AppState>| match target {
                 NavTarget::Discover => go_to_discover(&mut state),
@@ -398,23 +453,31 @@ fn nav_item(
                 Node {
                     width: px(26.0),
                     height: px(26.0),
-                    border_radius: BorderRadius::all(px(9.0)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     flex_shrink: 0.0,
                     ..default()
                 },
-                BackgroundColor(chip_background),
+                BackgroundColor(if active {
+                    Color::srgba(0.545, 0.914, 1.0, 0.16)
+                } else {
+                    Color::NONE
+                }),
+                Pickable::IGNORE,
             ))
             .with_children(|chip| {
-                spawn_text(chip, &fonts.bold, glyph, 11.0, glyph_color);
+                chip.spawn(icon(icons, icon_kind, icon_color, 18.0));
             });
 
             row.spawn((
                 NavLabel(target),
                 Text::new(label),
                 TextFont {
-                    font: fonts.regular.clone().into(),
+                    font: if active {
+                        fonts.bold.clone().into()
+                    } else {
+                        fonts.medium.clone().into()
+                    },
                     font_size: FontSize::Px(14.0),
                     ..default()
                 },
@@ -422,6 +485,22 @@ fn nav_item(
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ));
+
+            if active {
+                row.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                });
+                row.spawn((
+                    Node {
+                        width: px(5.0),
+                        height: px(5.0),
+                        border_radius: BorderRadius::all(px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(accent_ice()),
+                ));
+            }
         });
 }
 
@@ -429,13 +508,18 @@ fn nav_item(
 // 顶部搜索框
 // ---------------------------------------------------------------------------
 
-fn spawn_search_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLibrary) {
+fn spawn_search_bar(
+    root: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    glass: &GlassLibrary,
+    icons: &IconLibrary,
+) {
     root.spawn((
         LayoutSlot::SearchBar,
         Node {
             position_type: PositionType::Absolute,
             left: px(288.0),
-            top: px(28.0),
+            top: px(52.0),
             width: px(470.0),
             height: px(48.0),
             border_radius: BorderRadius::all(px(24.0)),
@@ -448,21 +532,7 @@ fn spawn_search_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Gl
         MaterialNode(glass.search.clone()),
     ))
     .with_children(|row| {
-        row.spawn((
-            Node {
-                width: px(26.0),
-                height: px(26.0),
-                border_radius: BorderRadius::all(px(9.0)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.545, 0.914, 1.0, 0.18)),
-        ))
-        .with_children(|chip| {
-            spawn_text(chip, &fonts.bold, "搜", 11.0, accent_ice());
-        });
+        row.spawn(icon(icons, Icon::Search, text_tertiary(), 17.0));
 
         // 文本输入区域：占位提示绝对定位在输入框下方，输入非空时隐藏。
         row.spawn(Node {
@@ -477,15 +547,15 @@ fn spawn_search_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Gl
                 Text::new("搜索歌曲、歌手、专辑"),
                 TextFont {
                     font: fonts.regular.clone().into(),
-                    font_size: FontSize::Px(13.5),
+                    font_size: FontSize::Px(14.0),
                     ..default()
                 },
-                TextColor(text_secondary()),
+                TextColor(text_tertiary()),
                 TextLayout::no_wrap(),
                 Node {
                     position_type: PositionType::Absolute,
                     left: px(0.0),
-                    top: px(1.5),
+                    top: px(1.0),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -502,7 +572,7 @@ fn spawn_search_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Gl
                 },
                 TextFont {
                     font: fonts.regular.clone().into(),
-                    font_size: FontSize::Px(13.5),
+                    font_size: FontSize::Px(14.0),
                     ..default()
                 },
                 TextColor(text_primary()),
@@ -525,14 +595,14 @@ fn spawn_search_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Gl
 
         row.spawn((
             Node {
-                padding: UiRect::axes(px(9.0), px(4.0)),
+                padding: UiRect::axes(px(8.0), px(3.0)),
                 border_radius: BorderRadius::all(px(8.0)),
                 ..default()
             },
             BackgroundColor(fill_chip()),
         ))
         .with_children(|key| {
-            spawn_text(key, &fonts.regular, "Enter", 10.5, text_tertiary());
+            spawn_text(key, &fonts.medium, "Enter", 11.0, text_tertiary());
         });
     });
 }
@@ -585,13 +655,20 @@ fn spawn_status_pill(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
 // 正在播放 / 歌词面板
 // ---------------------------------------------------------------------------
 
-fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLibrary) {
-    const DEFAULT_LINES: [&str; 5] = [
+fn spawn_now_playing(
+    root: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    glass: &GlassLibrary,
+    icons: &IconLibrary,
+) {
+    const DEFAULT_LINES: [&str; 7] = [
         "夜色把城市调成静音",
         "我们在光里慢慢靠近",
         "听见心跳的回音",
         "穿过人海 穿过星河",
         "把这一刻留给你",
+        "让所有喧嚣都慢慢退去",
+        "在声波里与你相遇",
     ];
 
     root.spawn((
@@ -601,9 +678,9 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
         Node {
             position_type: PositionType::Absolute,
             left: px(1072.0),
-            top: px(104.0),
+            top: px(112.0),
             width: px(340.0),
-            height: px(492.0),
+            height: px(652.0),
             border_radius: BorderRadius::all(px(30.0)),
             padding: UiRect::all(px(24.0)),
             flex_direction: FlexDirection::Column,
@@ -613,16 +690,35 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
         MaterialNode(glass.now_playing.clone()),
     ))
     .with_children(|p| {
-        // 头部：标签 + 音质
+        // 头部：状态点 + 标签 + 音质胶囊
         p.spawn(Node {
             width: percent(100.0),
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::SpaceBetween,
+            flex_shrink: 0.0,
             ..default()
         })
         .with_children(|row| {
-            spawn_text(row, &fonts.bold, "正在播放", 11.5, accent_ice());
+            row.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(7.0),
+                ..default()
+            })
+            .with_children(|left| {
+                left.spawn((
+                    Node {
+                        width: px(6.0),
+                        height: px(6.0),
+                        border_radius: BorderRadius::all(px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(accent_ice()),
+                ));
+                spawn_text(left, &fonts.medium, "正在播放", 11.5, accent_ice());
+            });
+
             row.spawn((
                 Node {
                     padding: UiRect::axes(px(9.0), px(4.0)),
@@ -636,8 +732,8 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
                     DynamicLabel::NowQuality,
                     Text::new("320kbps · MP3"),
                     TextFont {
-                        font: fonts.regular.clone().into(),
-                        font_size: FontSize::Px(10.0),
+                        font: fonts.medium.clone().into(),
+                        font_size: FontSize::Px(11.0),
                         ..default()
                     },
                     TextColor(text_secondary()),
@@ -647,77 +743,113 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
             });
         });
 
-        spacer(p, 12.0);
-        p.spawn((
-            DynamicLabel::NowTitle,
-            Text::new("等待第一首歌"),
-            TextFont {
-                font: fonts.bold.clone().into(),
-                font_size: FontSize::Px(28.0),
-                ..default()
-            },
-            TextColor(text_primary()),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ));
-        spacer(p, 4.0);
-        p.spawn((
-            DynamicLabel::NowArtist,
-            Text::new("BOB · 网易云音乐"),
-            TextFont {
-                font: fonts.regular.clone().into(),
-                font_size: FontSize::Px(13.5),
-                ..default()
-            },
-            TextColor(text_secondary()),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ));
-        spacer(p, 2.0);
-        p.spawn((
-            DynamicLabel::NowMeta,
-            Text::new("声波星云 · Sonic Nebula"),
-            TextFont {
-                font: fonts.regular.clone().into(),
-                font_size: FontSize::Px(11.5),
-                ..default()
-            },
-            TextColor(text_tertiary()),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ));
+        spacer(p, 14.0);
 
-        spacer(p, 18.0);
+        // 封面缩略图 + 歌曲信息
+        p.spawn(Node {
+            width: percent(100.0),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(14.0),
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: px(64.0),
+                    height: px(64.0),
+                    border_radius: BorderRadius::all(px(18.0)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                MaterialNode(glass.dock_cover.clone()),
+            ));
+
+            row.spawn(Node {
+                flex_grow: 1.0,
+                min_width: px(0.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(3.0),
+                ..default()
+            })
+            .with_children(|col| {
+                col.spawn((
+                    DynamicLabel::NowTitle,
+                    Text::new("等待第一首歌"),
+                    TextFont {
+                        font: fonts.bold.clone().into(),
+                        font_size: FontSize::Px(25.0),
+                        ..default()
+                    },
+                    TextColor(text_primary()),
+                    TextLayout::no_wrap(),
+                    Pickable::IGNORE,
+                ));
+                col.spawn((
+                    DynamicLabel::NowArtist,
+                    Text::new("BOB · 网易云音乐"),
+                    TextFont {
+                        font: fonts.medium.clone().into(),
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    TextColor(text_secondary()),
+                    TextLayout::no_wrap(),
+                    Pickable::IGNORE,
+                ));
+                col.spawn((
+                    DynamicLabel::NowMeta,
+                    Text::new("声波星云 · Sonic Nebula"),
+                    TextFont {
+                        font: fonts.regular.clone().into(),
+                        font_size: FontSize::Px(11.5),
+                        ..default()
+                    },
+                    TextColor(text_tertiary()),
+                    TextLayout::no_wrap(),
+                    Pickable::IGNORE,
+                ));
+            });
+        });
+
+        spacer(p, 16.0);
         p.spawn((
             Node {
                 width: percent(100.0),
                 height: px(1.0),
+                flex_shrink: 0.0,
                 ..default()
             },
             BackgroundColor(hairline()),
         ));
-        spacer(p, 16.0);
+        spacer(p, 14.0);
 
-        // 5 行歌词槽位，初始为品牌氛围文案（第 3 行高亮）。
+        // 7 行歌词槽位：当前句固定在中间（slot 3）
         for (slot, default_line) in DEFAULT_LINES.iter().enumerate() {
-            let is_active = slot == 2;
-            let size = match slot {
-                0 | 4 => 13.5,
-                1 | 3 => 14.8,
-                _ => 17.0,
+            let is_active = slot == 3;
+            let is_near = slot == 2 || slot == 4;
+            let size = if is_active {
+                20.0
+            } else if is_near {
+                15.0
+            } else {
+                13.5
             };
             let color = if is_active {
                 text_primary()
-            } else if slot == 0 || slot == 4 {
-                text_hint()
-            } else {
+            } else if is_near {
                 text_secondary()
+            } else {
+                text_hint()
             };
+
             p.spawn(Node {
-                min_height: px(if slot == 2 { 30.0 } else { 24.0 }),
+                min_height: px(if is_active { 34.0 } else { 26.0 }),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: px(10.0),
+                flex_shrink: 0.0,
                 ..default()
             })
             .with_children(|row| {
@@ -725,7 +857,7 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
                     super::LyricBar(slot),
                     Node {
                         width: px(3.0),
-                        height: px(if slot == 2 { 24.0 } else { 16.0 }),
+                        height: px(if is_active { 24.0 } else { 14.0 }),
                         border_radius: BorderRadius::all(px(2.0)),
                         flex_shrink: 0.0,
                         ..default()
@@ -739,6 +871,8 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
                     TextFont {
                         font: if is_active {
                             fonts.bold.clone().into()
+                        } else if is_near {
+                            fonts.medium.clone().into()
                         } else {
                             fonts.regular.clone().into()
                         },
@@ -750,7 +884,7 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
                     Pickable::IGNORE,
                 ));
             });
-            spacer(p, 8.0);
+            spacer(p, 7.0);
         }
 
         p.spawn(Node {
@@ -758,11 +892,45 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
             ..default()
         });
 
-        // 舞台模式分段控件（由 sync_mode_buttons 同步激活态）
+        // 完整歌词入口
+        p.spawn(Node {
+            width: percent(100.0),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            flex_shrink: 0.0,
+            margin: UiRect::bottom(px(8.0)),
+            ..default()
+        })
+        .with_children(|row| {
+            spawn_text(row, &fonts.regular, "LRC · 网易云音乐", 10.5, text_hint());
+            row.spawn((
+                Node {
+                    padding: UiRect::axes(px(8.0), px(4.0)),
+                    border_radius: BorderRadius::all(px(9.0)),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: px(4.0),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+            ))
+            .hover_background(Color::NONE, Color::srgba(1.0, 1.0, 1.0, 0.06))
+            .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
+                go_to_now_playing(&mut state);
+            })
+            .with_children(|button| {
+                spawn_text(button, &fonts.medium, "完整歌词", 11.0, accent_ice());
+                button.spawn(icon(icons, Icon::ChevronRight, accent_ice(), 11.0));
+            });
+        });
+
+        // 舞台模式分段控件
         p.spawn(Node {
             width: percent(100.0),
             flex_direction: FlexDirection::Row,
             column_gap: px(8.0),
+            flex_shrink: 0.0,
             ..default()
         })
         .with_children(|row| {
@@ -775,10 +943,15 @@ fn spawn_now_playing(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &G
 
 /// 右侧面板中的舞台模式按钮（固定实体，由 `sync_mode_buttons` 更新激活态）。
 fn mode_pill(parent: &mut ChildSpawnerCommands, fonts: &UiFonts, mode: StageMode, active: bool) {
-    let background = if active {
+    let idle_background = if active {
         Color::srgba(0.545, 0.914, 1.0, 0.18)
     } else {
-        Color::srgba(1.0, 1.0, 1.0, 0.045)
+        Color::srgba(1.0, 1.0, 1.0, 0.05)
+    };
+    let hover_background_color = if active {
+        Color::srgba(0.545, 0.914, 1.0, 0.24)
+    } else {
+        Color::srgba(1.0, 1.0, 1.0, 0.09)
     };
     let color = if active {
         accent_ice()
@@ -791,14 +964,15 @@ fn mode_pill(parent: &mut ChildSpawnerCommands, fonts: &UiFonts, mode: StageMode
             ModeButton(mode),
             Node {
                 flex_grow: 1.0,
-                height: px(30.0),
+                height: px(32.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(px(11.0)),
                 ..default()
             },
-            BackgroundColor(background),
+            BackgroundColor(idle_background),
         ))
+        .hover_background(idle_background, hover_background_color)
         .observe(move |_: On<PointerClick>, mut state: ResMut<AppState>| {
             set_stage_mode(&mut state, mode);
         })
@@ -810,7 +984,7 @@ fn mode_pill(parent: &mut ChildSpawnerCommands, fonts: &UiFonts, mode: StageMode
                     font: if active {
                         fonts.bold.clone().into()
                     } else {
-                        fonts.regular.clone().into()
+                        fonts.medium.clone().into()
                     },
                     font_size: FontSize::Px(12.0),
                     ..default()
@@ -821,10 +995,6 @@ fn mode_pill(parent: &mut ChildSpawnerCommands, fonts: &UiFonts, mode: StageMode
             ));
         });
 }
-
-// ---------------------------------------------------------------------------
-// 内容区域根节点（子节点由 `dynamic.rs` 按状态重建）
-// ---------------------------------------------------------------------------
 
 fn spawn_content_roots(root: &mut ChildSpawnerCommands, glass: &GlassLibrary) {
     // 发现页底部三张卡片
@@ -893,7 +1063,12 @@ fn spawn_content_roots(root: &mut ChildSpawnerCommands, glass: &GlassLibrary) {
 // 底部播放坞
 // ---------------------------------------------------------------------------
 
-fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLibrary) {
+fn spawn_dock(
+    root: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    glass: &GlassLibrary,
+    icons: &IconLibrary,
+) {
     root.spawn((
         LayoutSlot::PlayerDock,
         Node {
@@ -903,7 +1078,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
             width: px(1124.0),
             height: px(94.0),
             border_radius: BorderRadius::all(px(30.0)),
-            padding: UiRect::axes(px(20.0), px(12.0)),
+            padding: UiRect::axes(px(18.0), px(10.0)),
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: px(16.0),
@@ -915,8 +1090,8 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
         // 圆角封面缩略图
         p.spawn((
             Node {
-                width: px(58.0),
-                height: px(58.0),
+                width: px(56.0),
+                height: px(56.0),
                 border_radius: BorderRadius::all(px(16.0)),
                 flex_shrink: 0.0,
                 ..default()
@@ -928,7 +1103,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
         p.spawn(Node {
             flex_direction: FlexDirection::Column,
             row_gap: px(3.0),
-            width: px(150.0),
+            width: px(148.0),
             flex_shrink: 0.0,
             ..default()
         })
@@ -938,7 +1113,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                 Text::new("尚未播放"),
                 TextFont {
                     font: fonts.bold.clone().into(),
-                    font_size: FontSize::Px(15.5),
+                    font_size: FontSize::Px(15.0),
                     ..default()
                 },
                 TextColor(text_primary()),
@@ -950,7 +1125,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                 Text::new("搜索一首歌开始"),
                 TextFont {
                     font: fonts.regular.clone().into(),
-                    font_size: FontSize::Px(11.5),
+                    font_size: FontSize::Px(12.0),
                     ..default()
                 },
                 TextColor(text_secondary()),
@@ -962,16 +1137,20 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
         // 红心
         p.spawn((
             Node {
-                width: px(32.0),
-                height: px(32.0),
+                width: px(34.0),
+                height: px(34.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(px(50.0)),
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(Color::srgba(1.0, 0.557, 0.478, 0.14)),
+            BackgroundColor(Color::srgba(1.0, 0.557, 0.478, 0.12)),
         ))
+        .hover_background(
+            Color::srgba(1.0, 0.557, 0.478, 0.12),
+            Color::srgba(1.0, 0.557, 0.478, 0.24),
+        )
         .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
             if state.current_song().is_some() {
                 toggle_like(&mut state);
@@ -981,22 +1160,15 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
         })
         .with_children(|heart| {
             heart.spawn((
-                DynamicLabel::Heart,
-                Text::new("♥"),
-                TextFont {
-                    font: fonts.bold.clone().into(),
-                    font_size: FontSize::Px(15.0),
-                    ..default()
-                },
-                TextColor(text_tertiary()),
-                TextLayout::no_wrap(),
-                Pickable::IGNORE,
+                DynamicIcon::Heart,
+                icon(icons, Icon::Heart, text_tertiary(), 16.0),
             ));
         });
 
         // 中间：控制 + 进度
         p.spawn(Node {
             flex_grow: 1.0,
+            min_width: px(0.0),
             flex_direction: FlexDirection::Column,
             row_gap: px(6.0),
             ..default()
@@ -1005,23 +1177,69 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
             center
                 .spawn(Node {
                     width: percent(100.0),
+                    height: px(40.0),
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    column_gap: px(16.0),
+                    column_gap: px(10.0),
                     ..default()
                 })
                 .with_children(|controls| {
-                    // 上一首
+                    // 循环模式（图标 + 当前模式文字）
                     controls
                         .spawn((
                             Node {
-                                padding: UiRect::axes(px(8.0), px(6.0)),
+                                padding: UiRect::axes(px(10.0), px(6.0)),
                                 border_radius: BorderRadius::all(px(10.0)),
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: px(6.0),
                                 ..default()
                             },
                             BackgroundColor(Color::NONE),
                         ))
+                        .hover_background(Color::NONE, Color::srgba(1.0, 1.0, 1.0, 0.065))
+                        .observe(
+                            |_: On<PointerClick>,
+                             mut state: ResMut<AppState>,
+                             _source: Res<crate::source::SourceService>| {
+                                toggle_repeat(&mut state);
+                            },
+                        )
+                        .with_children(|button| {
+                            button.spawn((
+                                DynamicIcon::Repeat,
+                                icon(icons, Icon::Repeat, text_secondary(), 15.0),
+                            ));
+                            button.spawn((
+                                DynamicLabel::Repeat,
+                                Text::new("列表循环"),
+                                TextFont {
+                                    font: fonts.medium.clone().into(),
+                                    font_size: FontSize::Px(11.0),
+                                    ..default()
+                                },
+                                TextColor(text_secondary()),
+                                TextLayout::no_wrap(),
+                                Pickable::IGNORE,
+                            ));
+                        });
+
+                    // 上一首
+                    controls
+                        .spawn((
+                            Node {
+                                width: px(34.0),
+                                height: px(34.0),
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                border_radius: BorderRadius::all(px(11.0)),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                            BackgroundColor(Color::NONE),
+                        ))
+                        .hover_background(Color::NONE, Color::srgba(1.0, 1.0, 1.0, 0.07))
                         .observe(
                             |_: On<PointerClick>,
                              mut state: ResMut<AppState>,
@@ -1031,15 +1249,15 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                             },
                         )
                         .with_children(|button| {
-                            spawn_text(button, &fonts.regular, "|◀", 15.0, text_secondary());
+                            button.spawn(icon(icons, Icon::Previous, text_secondary(), 18.0));
                         });
 
-                    // 播放 / 暂停（玻璃球）
+                    // 播放 / 暂停
                     controls
                         .spawn((
                             Node {
-                                width: px(40.0),
-                                height: px(40.0),
+                                width: px(42.0),
+                                height: px(42.0),
                                 border_radius: BorderRadius::all(px(50.0)),
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
@@ -1048,6 +1266,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                             },
                             BackgroundColor(accent_ice()),
                         ))
+                        .hover_background(accent_ice(), Color::srgba(0.68, 0.96, 1.0, 1.0))
                         .observe(
                             |_: On<PointerClick>,
                              mut state: ResMut<AppState>,
@@ -1058,16 +1277,8 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                         )
                         .with_children(|play| {
                             play.spawn((
-                                DynamicLabel::PlayGlyph,
-                                Text::new("▶"),
-                                TextFont {
-                                    font: fonts.bold.clone().into(),
-                                    font_size: FontSize::Px(14.0),
-                                    ..default()
-                                },
-                                TextColor(ink_deep()),
-                                TextLayout::no_wrap(),
-                                Pickable::IGNORE,
+                                DynamicIcon::PlayGlyph,
+                                icon(icons, Icon::Play, ink_deep(), 17.0),
                             ));
                         });
 
@@ -1075,12 +1286,17 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                     controls
                         .spawn((
                             Node {
-                                padding: UiRect::axes(px(8.0), px(6.0)),
-                                border_radius: BorderRadius::all(px(10.0)),
+                                width: px(34.0),
+                                height: px(34.0),
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                border_radius: BorderRadius::all(px(11.0)),
+                                flex_shrink: 0.0,
                                 ..default()
                             },
                             BackgroundColor(Color::NONE),
                         ))
+                        .hover_background(Color::NONE, Color::srgba(1.0, 1.0, 1.0, 0.07))
                         .observe(
                             |_: On<PointerClick>,
                              mut state: ResMut<AppState>,
@@ -1089,35 +1305,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                             },
                         )
                         .with_children(|button| {
-                            spawn_text(button, &fonts.regular, "▶|", 15.0, text_secondary());
-                        });
-
-                    // 循环模式
-                    controls
-                        .spawn((
-                            Node {
-                                padding: UiRect::axes(px(9.0), px(5.0)),
-                                border_radius: BorderRadius::all(px(9.0)),
-                                ..default()
-                            },
-                            BackgroundColor(fill_chip()),
-                        ))
-                        .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
-                            toggle_repeat(&mut state);
-                        })
-                        .with_children(|button| {
-                            button.spawn((
-                                DynamicLabel::Repeat,
-                                Text::new("列表循环"),
-                                TextFont {
-                                    font: fonts.regular.clone().into(),
-                                    font_size: FontSize::Px(10.5),
-                                    ..default()
-                                },
-                                TextColor(text_secondary()),
-                                TextLayout::no_wrap(),
-                                Pickable::IGNORE,
-                            ));
+                            button.spawn(icon(icons, Icon::Next, text_secondary(), 18.0));
                         });
                 });
 
@@ -1136,7 +1324,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                         Text::new("00:00"),
                         TextFont {
                             font: fonts.regular.clone().into(),
-                            font_size: FontSize::Px(10.5),
+                            font_size: FontSize::Px(11.5),
                             ..default()
                         },
                         TextColor(text_tertiary()),
@@ -1182,7 +1370,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                                     border_radius: BorderRadius::all(px(2.0)),
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.12)),
+                                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.14)),
                                 Pickable::IGNORE,
                             ))
                             .with_children(|track| {
@@ -1205,10 +1393,10 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                                     Node {
                                         position_type: PositionType::Absolute,
                                         left: percent(0.0),
-                                        top: px(-3.0),
-                                        width: px(10.0),
-                                        height: px(10.0),
-                                        border_radius: BorderRadius::all(px(5.0)),
+                                        top: px(-3.5),
+                                        width: px(11.0),
+                                        height: px(11.0),
+                                        border_radius: BorderRadius::all(px(6.0)),
                                         ..default()
                                     },
                                     BackgroundColor(Color::WHITE),
@@ -1222,7 +1410,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                         Text::new("00:00"),
                         TextFont {
                             font: fonts.regular.clone().into(),
-                            font_size: FontSize::Px(10.5),
+                            font_size: FontSize::Px(11.5),
                             ..default()
                         },
                         TextColor(text_tertiary()),
@@ -1232,20 +1420,21 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                 });
         });
 
-        // 右侧：歌词提示 / 音量 / 队列
+        // 右侧：歌词 / 音量 / 队列
         p.spawn(Node {
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
-            column_gap: px(10.0),
+            column_gap: px(8.0),
             flex_shrink: 0.0,
             ..default()
         })
         .with_children(|right| {
+            // 打开正在播放（完整歌词）
             right
                 .spawn((
                     Node {
-                        width: px(32.0),
-                        height: px(32.0),
+                        width: px(34.0),
+                        height: px(34.0),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         border_radius: BorderRadius::all(px(11.0)),
@@ -1254,19 +1443,22 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                     },
                     BackgroundColor(fill_chip()),
                 ))
+                .hover_background(fill_chip(), Color::srgba(1.0, 1.0, 1.0, 0.12))
                 .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
                     go_to_now_playing(&mut state);
                 })
-                .with_children(|icon| {
-                    spawn_text(icon, &fonts.regular, "词", 12.0, text_secondary());
+                .with_children(|button| {
+                    button.spawn(icon(icons, Icon::Lyrics, text_secondary(), 17.0));
                 });
+
+            right.spawn(icon(icons, Icon::Volume, text_tertiary(), 16.0));
 
             // 音量（可点击设置）
             right
                 .spawn((
                     VolumeTrack,
                     Node {
-                        width: px(64.0),
+                        width: px(66.0),
                         height: px(20.0),
                         align_items: AlignItems::Center,
                         flex_shrink: 0.0,
@@ -1296,7 +1488,7 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                             border_radius: BorderRadius::all(px(2.0)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.12)),
+                        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.14)),
                         Pickable::IGNORE,
                     ))
                     .with_children(|track| {
@@ -1311,17 +1503,18 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                                 border_radius: BorderRadius::all(px(2.0)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.58)),
+                            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.66)),
                             Pickable::IGNORE,
                         ));
                     });
                 });
 
+            // 播放队列
             right
                 .spawn((
                     Node {
-                        width: px(32.0),
-                        height: px(32.0),
+                        width: px(34.0),
+                        height: px(34.0),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         border_radius: BorderRadius::all(px(11.0)),
@@ -1330,19 +1523,16 @@ fn spawn_dock(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLib
                     },
                     BackgroundColor(fill_chip()),
                 ))
+                .hover_background(fill_chip(), Color::srgba(1.0, 1.0, 1.0, 0.12))
                 .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
                     toggle_queue_drawer(&mut state);
                 })
-                .with_children(|icon| {
-                    spawn_text(icon, &fonts.regular, "≡", 13.0, text_secondary());
+                .with_children(|button| {
+                    button.spawn(icon(icons, Icon::Queue, text_secondary(), 17.0));
                 });
         });
     });
 }
-
-// ---------------------------------------------------------------------------
-// Toast
-// ---------------------------------------------------------------------------
 
 fn spawn_toast(root: &mut ChildSpawnerCommands, fonts: &UiFonts) {
     root.spawn((
@@ -1419,7 +1609,12 @@ enum TitleBarAction {
     Close,
 }
 
-fn spawn_title_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &GlassLibrary) {
+fn spawn_title_bar(
+    root: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    glass: &GlassLibrary,
+    icons: &IconLibrary,
+) {
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1480,7 +1675,7 @@ fn spawn_title_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Gla
                 spawn_text(mark, &fonts.bold, "B", 12.0, ink_deep());
             });
             spawn_text(drag, &fonts.bold, "BOB", 14.0, text_primary());
-            spawn_text(drag, &fonts.regular, "网易云音乐", 10.5, text_tertiary());
+            spawn_text(drag, &fonts.medium, "网易云音乐", 11.0, text_tertiary());
 
             drag.spawn((
                 Node {
@@ -1493,7 +1688,7 @@ fn spawn_title_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Gla
                 drag,
                 &fonts.regular,
                 "声波星云 · Sonic Nebula",
-                10.0,
+                10.5,
                 text_hint(),
             );
         });
@@ -1509,24 +1704,41 @@ fn spawn_title_bar(root: &mut ChildSpawnerCommands, fonts: &UiFonts, glass: &Gla
             ..default()
         })
         .with_children(|controls| {
-            titlebar_button(controls, fonts, "−", TitleBarAction::Minimize, false);
-            titlebar_button(controls, fonts, "□", TitleBarAction::Maximize, false);
-            titlebar_button(controls, fonts, "×", TitleBarAction::Close, true);
+            titlebar_button(
+                controls,
+                icons,
+                Icon::Minimize,
+                TitleBarAction::Minimize,
+                false,
+            );
+            titlebar_button(
+                controls,
+                icons,
+                Icon::Maximize,
+                TitleBarAction::Maximize,
+                false,
+            );
+            titlebar_button(controls, icons, Icon::Close, TitleBarAction::Close, true);
         });
     });
 }
 
 fn titlebar_button(
     parent: &mut ChildSpawnerCommands,
-    fonts: &UiFonts,
-    glyph: &str,
+    icons: &IconLibrary,
+    icon_kind: Icon,
     action: TitleBarAction,
     danger: bool,
 ) {
-    let background = if danger {
-        Color::srgba(1.0, 0.557, 0.478, 0.16)
+    let idle_background = if danger {
+        Color::srgba(1.0, 0.557, 0.478, 0.14)
     } else {
-        Color::srgba(1.0, 1.0, 1.0, 0.07)
+        Color::srgba(1.0, 1.0, 1.0, 0.06)
+    };
+    let hover_background_color = if danger {
+        Color::srgba(1.0, 0.557, 0.478, 0.30)
+    } else {
+        Color::srgba(1.0, 1.0, 1.0, 0.14)
     };
     let foreground = if danger {
         accent_coral()
@@ -1537,7 +1749,7 @@ fn titlebar_button(
     parent
         .spawn((
             Node {
-                width: px(36.0),
+                width: px(34.0),
                 height: px(26.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -1545,8 +1757,9 @@ fn titlebar_button(
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(background),
+            BackgroundColor(idle_background),
         ))
+        .hover_background(idle_background, hover_background_color)
         .observe(
             move |_: On<PointerPress>,
                   mut window: Query<&mut Window, With<PrimaryWindow>>,
@@ -1569,7 +1782,7 @@ fn titlebar_button(
             },
         )
         .with_children(|button| {
-            spawn_text(button, &fonts.bold, glyph, 14.0, foreground);
+            button.spawn(icon(icons, icon_kind, foreground, 13.0));
         });
 }
 

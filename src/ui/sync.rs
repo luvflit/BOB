@@ -11,7 +11,7 @@ use bevy::{
 
 use crate::audio::{AudioCommand, AudioEvent, AudioService, PlaybackStatus};
 use crate::format::{format_duration, truncate_chars};
-use crate::lyric::{active_line, parse_lrc, window_around};
+use crate::lyric::{active_line, parse_lrc};
 use crate::source::{SourceCommand, SourceEvent, SourceService};
 use crate::state::{
     AppState, Automation, LoadState, StageMode, ToastTone, View, apply_after_play,
@@ -23,9 +23,9 @@ use crate::visual::cover::CoverInbox;
 
 use super::theme::*;
 use super::{
-    BarTarget, CookieInput, DynamicLabel, FullLyricBar, FullLyricText, LayoutSlot, LyricBar,
-    LyricText, ModeButton, ModeButtonLabel, NavChip, NavLabel, NavRow, NavTarget, SearchInput,
-    SearchPlaceholder, ToastRoot, ToastText, UiFonts,
+    BarTarget, CookieInput, DynamicIcon, DynamicLabel, FullLyricBar, FullLyricText, LayoutSlot,
+    LyricBar, LyricText, ModeButton, ModeButtonLabel, NavChip, NavLabel, NavRow, NavTarget,
+    SearchInput, SearchPlaceholder, ToastRoot, ToastText, UiFonts,
 };
 
 // ---------------------------------------------------------------------------
@@ -915,7 +915,9 @@ fn quality_label(state: &AppState, has_song: bool) -> String {
 
 pub fn sync_dock(
     state: Res<AppState>,
+    icons: Res<super::icons::IconLibrary>,
     mut labels: Query<(&mut Text, &mut TextColor, &DynamicLabel)>,
+    mut dynamic_icons: Query<(&mut ImageNode, &DynamicIcon)>,
     mut bars: Query<(&mut Node, &BarTarget)>,
 ) {
     let current = state.current_song();
@@ -935,27 +937,6 @@ pub fn sync_dock(
             ),
             DynamicLabel::CurrentTime => (format_duration(state.position_ms), text_tertiary()),
             DynamicLabel::TotalTime => (format_duration(state.duration_ms), text_tertiary()),
-            DynamicLabel::PlayGlyph => {
-                let glyph = if state.loading_audio {
-                    "…"
-                } else if state.status == PlaybackStatus::Playing {
-                    "Ⅱ"
-                } else {
-                    "▶"
-                };
-                (glyph.to_string(), ink_deep())
-            }
-            DynamicLabel::Heart => {
-                let liked = current.map(|song| state.is_liked(song.id)).unwrap_or(false);
-                (
-                    "♥".to_string(),
-                    if liked {
-                        accent_coral()
-                    } else {
-                        text_tertiary()
-                    },
-                )
-            }
             DynamicLabel::Repeat => (state.repeat.label().to_string(), text_secondary()),
             DynamicLabel::Status => {
                 let status = if state.loading_audio {
@@ -1073,6 +1054,64 @@ pub fn sync_dock(
         }
     }
 
+    // 动态图标：红心（空心/实心）、播放键（▶/Ⅱ/加载中）、循环模式。
+    let heart_liked = current.map(|song| state.is_liked(song.id)).unwrap_or(false);
+    for (mut image, kind) in &mut dynamic_icons {
+        match kind {
+            DynamicIcon::Heart => {
+                let handle = if heart_liked {
+                    icons.heart_filled.clone()
+                } else {
+                    icons.heart.clone()
+                };
+                let color = if heart_liked {
+                    accent_coral()
+                } else {
+                    text_tertiary()
+                };
+                if image.image != handle {
+                    image.image = handle;
+                }
+                if image.color != color {
+                    image.color = color;
+                }
+            }
+            DynamicIcon::PlayGlyph => {
+                let handle = if state.loading_audio {
+                    icons.refresh.clone()
+                } else if state.status == PlaybackStatus::Playing {
+                    icons.pause.clone()
+                } else {
+                    icons.play.clone()
+                };
+                if image.image != handle {
+                    image.image = handle;
+                }
+                if image.color != ink_deep() {
+                    image.color = ink_deep();
+                }
+            }
+            DynamicIcon::Repeat => {
+                let handle = if state.repeat == crate::state::RepeatMode::One {
+                    icons.repeat_one.clone()
+                } else {
+                    icons.repeat.clone()
+                };
+                let color = match state.repeat {
+                    crate::state::RepeatMode::One => accent_ice(),
+                    crate::state::RepeatMode::All => text_secondary(),
+                    crate::state::RepeatMode::Off => text_tertiary(),
+                };
+                if image.image != handle {
+                    image.image = handle;
+                }
+                if image.color != color {
+                    image.color = color;
+                }
+            }
+        }
+    }
+
     let fraction = if state.duration_ms > 0 {
         (state.position_ms as f32 / state.duration_ms as f32).clamp(0.0, 1.0)
     } else {
@@ -1113,6 +1152,10 @@ pub struct NowPlayingKey {
     active: Option<usize>,
     line_count: usize,
     lyric_state: u8,
+    /// 界面重建会生成新的歌词文本实体；revision 变化时强制重新填充。
+    revision: u64,
+    /// 当前场景中存在的歌词文本实体数量（从 0 变为 7 时触发重新填充）。
+    entity_count: usize,
 }
 
 pub fn sync_now_playing(
@@ -1122,12 +1165,14 @@ pub fn sync_now_playing(
     mut bars: Query<(&LyricBar, &mut BackgroundColor)>,
     mut last_key: Local<Option<NowPlayingKey>>,
 ) {
-    const DEFAULT_LINES: [&str; 5] = [
+    const DEFAULT_LINES: [&str; 7] = [
         "夜色把城市调成静音",
         "我们在光里慢慢靠近",
         "听见心跳的回音",
         "穿过人海 穿过星河",
         "把这一刻留给你",
+        "让所有喧嚣都慢慢退去",
+        "在声波里与你相遇",
     ];
 
     let current_id = state.current_song().map(|song| song.id);
@@ -1147,21 +1192,23 @@ pub fn sync_now_playing(
         active: state.active_lyric,
         line_count: state.lyric_lines.len(),
         lyric_state,
+        revision: state.revision,
+        entity_count: texts.iter().len(),
     };
     if *last_key == Some(key) {
         return;
     }
     *last_key = Some(key);
 
-    // 计算 5 个槽位要显示的文字与是否高亮。
-    let mut slots: [(String, bool); 5] = std::array::from_fn(|_| (String::new(), false));
+    // 计算 7 个槽位要显示的文字与是否高亮；当前句固定居中在 slot 3。
+    let mut slots: [(String, bool); 7] = std::array::from_fn(|_| (String::new(), false));
 
     if current_id.is_none() {
         for (slot, line) in DEFAULT_LINES.iter().enumerate() {
-            slots[slot] = ((*line).to_string(), slot == 2);
+            slots[slot] = ((*line).to_string(), slot == 3);
         }
     } else if state.lyric_lines.is_empty() {
-        slots[0] = (
+        slots[3] = (
             match lyric_state {
                 1 => "正在加载歌词…",
                 2 => "歌词加载失败",
@@ -1171,12 +1218,17 @@ pub fn sync_now_playing(
             .to_string(),
             false,
         );
-        slots[2] = ("♪  BOB  ·  声波星云".to_string(), false);
     } else {
-        let active = state.active_lyric;
-        let window = window_around(&state.lyric_lines, active, 5);
-        for (slot, (index, line)) in window.into_iter().enumerate() {
-            slots[slot] = (line.text.clone(), Some(index) == active);
+        let center = state.active_lyric.unwrap_or(0) as isize;
+        for (slot, item) in slots.iter_mut().enumerate() {
+            let index = center + slot as isize - 3;
+            if index >= 0 && (index as usize) < state.lyric_lines.len() {
+                let line = &state.lyric_lines[index as usize];
+                *item = (
+                    line.text.clone(),
+                    Some(index as usize) == state.active_lyric,
+                );
+            }
         }
     }
 
@@ -1188,19 +1240,11 @@ pub fn sync_now_playing(
         }
 
         let (new_color, new_font, new_size) = if *is_active {
-            (text_primary(), fonts.bold.clone(), 17.0)
-        } else if current_id.is_none() {
-            match slot {
-                0 | 4 => (text_hint(), fonts.regular.clone(), 13.5),
-                _ => (text_secondary(), fonts.regular.clone(), 14.8),
-            }
+            (text_primary(), fonts.bold.clone(), 20.0)
         } else if content.is_empty() {
             (Color::NONE, fonts.regular.clone(), 13.5)
-        } else if state
-            .active_lyric
-            .is_some_and(|active| slot.abs_diff(active) <= 1)
-        {
-            (text_secondary(), fonts.regular.clone(), 15.0)
+        } else if slot == 2 || slot == 4 {
+            (text_secondary(), fonts.medium.clone(), 15.0)
         } else {
             (text_hint(), fonts.regular.clone(), 13.5)
         };
@@ -1251,6 +1295,8 @@ pub fn sync_full_lyrics(
         active: state.active_lyric,
         line_count: state.lyric_lines.len(),
         lyric_state,
+        revision: state.revision,
+        entity_count: texts.iter().len(),
     };
     if *last_key == Some(key) {
         return;

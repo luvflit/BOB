@@ -28,10 +28,12 @@ use crate::state::{
 };
 use crate::visual::glass::{GlassLibrary, GlassMaterial};
 
+use super::icons::{Icon, IconLibrary, icon};
 use super::theme::*;
 use super::{
-    BarTarget, ContentPanel, CookieInput, DiscoverCardsRoot, DynamicLabel, FullLyricBar,
-    FullLyricText, LoginModalRoot, ProgressTrack, QueuePanel, SearchInput, UiFonts, spawn_text,
+    BarTarget, ContentPanel, CookieInput, DiscoverCardsRoot, DynamicIcon, DynamicLabel,
+    FullLyricBar, FullLyricText, HoverFeedbackExt, LoginModalRoot, ProgressTrack, QueuePanel,
+    SearchInput, UiFonts, spawn_text,
 };
 
 const HOT_KEYWORDS: [&str; 9] = [
@@ -66,6 +68,7 @@ pub fn sync_content(
     state: Res<AppState>,
     fonts: Res<UiFonts>,
     glass: Res<GlassLibrary>,
+    icons: Res<IconLibrary>,
     mut last_revision: Local<u64>,
     queries: ContentQueries,
 ) {
@@ -87,7 +90,7 @@ pub fn sync_content(
     commands.entity(cards_entity).despawn_children();
     if state.view == View::Discover {
         commands.entity(cards_entity).with_children(|parent| {
-            build_discover_cards(parent, &state, &fonts, &glass);
+            build_discover_cards(parent, &state, &fonts, &glass, &icons);
         });
     }
 
@@ -96,10 +99,10 @@ pub fn sync_content(
     commands
         .entity(panel_entity)
         .with_children(|parent| match state.view {
-            View::Search => build_search_panel(parent, &state, &fonts),
-            View::Playlist => build_playlist_panel(parent, &state, &fonts),
-            View::NowPlaying => build_now_playing_panel(parent, &state, &fonts),
-            View::Library => build_library_panel(parent, &state, &fonts),
+            View::Search => build_search_panel(parent, &state, &fonts, &icons),
+            View::Playlist => build_playlist_panel(parent, &state, &fonts, &icons),
+            View::NowPlaying => build_now_playing_panel(parent, &state, &fonts, &icons),
+            View::Library => build_library_panel(parent, &state, &fonts, &icons),
             View::Discover => {}
         });
 
@@ -107,7 +110,7 @@ pub fn sync_content(
     commands.entity(queue_entity).despawn_children();
     if state.queue_drawer_open {
         commands.entity(queue_entity).with_children(|parent| {
-            build_queue_panel(parent, &state, &fonts);
+            build_queue_panel(parent, &state, &fonts, &icons);
         });
     }
 
@@ -115,7 +118,7 @@ pub fn sync_content(
     commands.entity(login_entity).despawn_children();
     if state.login_modal_open {
         commands.entity(login_entity).with_children(|parent| {
-            build_login_modal(parent, &state, &fonts, &glass);
+            build_login_modal(parent, &state, &fonts, &glass, &icons);
         });
     }
 }
@@ -179,6 +182,7 @@ fn build_discover_cards(
     state: &AppState,
     fonts: &UiFonts,
     glass: &GlassLibrary,
+    icons: &IconLibrary,
 ) {
     match &state.home {
         LoadState::Idle | LoadState::Loading => {
@@ -186,8 +190,10 @@ fn build_discover_cards(
                 spawn_discover_card(
                     parent,
                     fonts,
+                    icons,
                     material,
                     &format!("0{}", index + 1),
+                    "发现",
                     "正在加载…",
                     "正在从网易云音乐获取推荐",
                     "…",
@@ -201,29 +207,36 @@ fn build_discover_cards(
         }
         LoadState::Loaded(home) => {
             let new_songs = Arc::new(home.new_songs.clone());
-
-            let (title, description) = match new_songs.first() {
-                Some(song) => (
-                    "新歌速递".to_string(),
-                    format!(
-                        "{} · {}",
-                        truncate_chars(&song.name, 11),
-                        truncate_chars(&song.short_artist(), 9)
-                    ),
-                ),
-                None => ("新歌速递".to_string(), "暂时没有新歌推荐".to_string()),
-            };
-            spawn_discover_card(
-                parent,
-                fonts,
-                &glass.cards[0],
-                "01",
-                &title,
-                &description,
-                "查看",
-                accent_ice(),
-                Some(CardAction::OpenNewSongs(new_songs.clone())),
-            );
+            let count = new_songs.len();
+            if count > 0 {
+                spawn_discover_card(
+                    parent,
+                    fonts,
+                    icons,
+                    &glass.cards[0],
+                    "01",
+                    "每日推荐",
+                    "新歌速递",
+                    &format!("{count} 首新歌 · 每日更新"),
+                    "查看",
+                    accent_ice(),
+                    Some(CardAction::OpenNewSongs(new_songs.clone())),
+                );
+            } else {
+                spawn_discover_card(
+                    parent,
+                    fonts,
+                    icons,
+                    &glass.cards[0],
+                    "01",
+                    "每日推荐",
+                    "新歌速递",
+                    "暂无新歌推荐",
+                    "查看",
+                    accent_ice(),
+                    Some(CardAction::OpenNewSongs(new_songs.clone())),
+                );
+            }
 
             for offset in 0..2 {
                 let index = offset + 1;
@@ -237,11 +250,13 @@ fn build_discover_cards(
                         spawn_discover_card(
                             parent,
                             fonts,
+                            icons,
                             &glass.cards[index],
                             &format!("0{}", index + 1),
-                            &truncate_chars(&playlist.name, 8),
+                            "推荐歌单",
+                            &truncate_chars(&playlist.name, 11),
                             &format!(
-                                "{} 首 · {} 播放",
+                                "{} 首 · {}",
                                 playlist.track_count,
                                 format_play_count(playlist.play_count)
                             ),
@@ -254,8 +269,10 @@ fn build_discover_cards(
                         spawn_discover_card(
                             parent,
                             fonts,
+                            icons,
                             &glass.cards[index],
                             &format!("0{}", index + 1),
+                            "推荐歌单",
                             "声波电台",
                             "让 BOB 替你选下一首",
                             "播放",
@@ -273,8 +290,10 @@ fn build_discover_cards(
 fn spawn_discover_card(
     parent: &mut ChildSpawnerCommands,
     fonts: &UiFonts,
+    icons: &IconLibrary,
     material: &Handle<GlassMaterial>,
     number: &str,
+    kind_label: &str,
     title: &str,
     description: &str,
     action_label: &str,
@@ -335,24 +354,26 @@ fn spawn_discover_card(
     }
 
     entity.with_children(|card| {
+        // 顶部：编号 + 类型标签；右侧动作
         card.spawn(Node {
             width: percent(100.0),
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::SpaceBetween,
+            column_gap: px(6.0),
             ..default()
         })
         .with_children(|row| {
             row.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: px(8.0),
+                column_gap: px(7.0),
                 ..default()
             })
             .with_children(|left| {
                 left.spawn((
                     Node {
-                        padding: UiRect::axes(px(7.0), px(2.0)),
+                        padding: UiRect::axes(px(6.0), px(2.0)),
                         border_radius: BorderRadius::all(px(7.0)),
                         ..default()
                     },
@@ -360,43 +381,70 @@ fn spawn_discover_card(
                     Pickable::IGNORE,
                 ))
                 .with_children(|tag| {
-                    spawn_text(tag, &fonts.bold, number, 9.5, text_secondary());
+                    spawn_text(tag, &fonts.medium, number, 11.0, text_secondary());
                 });
-                spawn_text(left, &fonts.bold, title, 17.0, text_primary());
+                spawn_text(left, &fonts.medium, kind_label, 11.0, text_tertiary());
             });
 
-            spawn_text(row, &fonts.regular, action_label, 11.0, accent);
+            row.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(3.0),
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|right| {
+                spawn_text(right, &fonts.medium, action_label, 11.0, accent);
+                right.spawn(icon(icons, Icon::ArrowUpRight, accent, 11.0));
+            });
         });
 
-        spawn_text(card, &fonts.regular, description, 12.5, text_secondary());
+        // 主标题
+        spawn_text(card, &fonts.bold, title, 18.0, text_primary());
 
-        card.spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::FlexEnd,
-                column_gap: px(4.0),
-                height: px(16.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|bars| {
-            for (j, height) in [6.0f32, 12.0, 8.0, 15.0, 10.0, 5.0, 13.0, 7.0, 11.0, 4.0]
-                .into_iter()
-                .enumerate()
-            {
-                let alpha = 0.70 - j as f32 * 0.045;
-                bars.spawn((
+        // 底部：指标描述 + 迷你均衡器
+        card.spawn(Node {
+            width: percent(100.0),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            column_gap: px(8.0),
+            height: px(16.0),
+            ..default()
+        })
+        .with_children(|bottom| {
+            spawn_text(bottom, &fonts.regular, description, 12.0, text_secondary());
+
+            bottom
+                .spawn((
                     Node {
-                        width: px(3.0),
-                        height: px(height),
-                        border_radius: BorderRadius::all(px(2.0)),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::FlexEnd,
+                        column_gap: px(3.0),
+                        height: px(14.0),
+                        flex_shrink: 0.0,
                         ..default()
                     },
-                    BackgroundColor(accent.with_alpha(alpha)),
                     Pickable::IGNORE,
-                ));
-            }
+                ))
+                .with_children(|bars| {
+                    for (j, height) in [5.0f32, 10.0, 7.0, 13.0, 9.0, 4.0, 11.0]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let alpha = 0.72 - j as f32 * 0.06;
+                        bars.spawn((
+                            Node {
+                                width: px(3.0),
+                                height: px(height),
+                                border_radius: BorderRadius::all(px(2.0)),
+                                ..default()
+                            },
+                            BackgroundColor(accent.with_alpha(alpha)),
+                            Pickable::IGNORE,
+                        ));
+                    }
+                });
         });
     });
 }
@@ -471,7 +519,12 @@ fn spawn_discover_error_card(
 // 搜索面板
 // ---------------------------------------------------------------------------
 
-fn build_search_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &UiFonts) {
+fn build_search_panel(
+    parent: &mut ChildSpawnerCommands,
+    state: &AppState,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+) {
     let has_keyword = !state.search_keyword.trim().is_empty();
     let tab = state.search_tab;
 
@@ -622,12 +675,17 @@ fn build_search_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fonts
     }
 
     match tab {
-        SearchTab::Songs => build_song_search_results(parent, state, fonts),
-        SearchTab::Playlists => build_playlist_search_results(parent, state, fonts),
+        SearchTab::Songs => build_song_search_results(parent, state, fonts, icons),
+        SearchTab::Playlists => build_playlist_search_results(parent, state, fonts, icons),
     }
 }
 
-fn build_song_search_results(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &UiFonts) {
+fn build_song_search_results(
+    parent: &mut ChildSpawnerCommands,
+    state: &AppState,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+) {
     match &state.search {
         LoadState::Loading | LoadState::Idle => {
             spawn_text(
@@ -666,6 +724,7 @@ fn build_song_search_results(parent: &mut ChildSpawnerCommands, state: &AppState
                         spawn_song_row(
                             list,
                             fonts,
+                            icons,
                             song,
                             index,
                             is_current,
@@ -715,6 +774,7 @@ fn build_playlist_search_results(
     parent: &mut ChildSpawnerCommands,
     state: &AppState,
     fonts: &UiFonts,
+    icons: &IconLibrary,
 ) {
     match &state.search_playlists {
         LoadState::Loading | LoadState::Idle => {
@@ -766,7 +826,7 @@ fn build_playlist_search_results(
                 })
                 .with_children(|list| {
                     for playlist in result.items.iter().take(visible) {
-                        spawn_playlist_row(list, fonts, playlist);
+                        spawn_playlist_row(list, fonts, icons, playlist);
                     }
                 });
             spawn_text(
@@ -780,7 +840,12 @@ fn build_playlist_search_results(
     }
 }
 
-fn spawn_playlist_row(parent: &mut ChildSpawnerCommands, fonts: &UiFonts, playlist: &Playlist) {
+fn spawn_playlist_row(
+    parent: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+    playlist: &Playlist,
+) {
     let playlist_id = playlist.id;
     let initial = playlist
         .name
@@ -856,7 +921,16 @@ fn spawn_playlist_row(parent: &mut ChildSpawnerCommands, fonts: &UiFonts, playli
                 );
             });
 
-            spawn_text(row, &fonts.bold, "打开 ›", 11.0, accent_ice());
+            row.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(3.0),
+                ..default()
+            })
+            .with_children(|right| {
+                spawn_text(right, &fonts.medium, "打开", 11.0, accent_ice());
+                right.spawn(icon(icons, Icon::ChevronRight, accent_ice(), 12.0));
+            });
         });
 }
 
@@ -932,7 +1006,12 @@ pub fn spawn_keyword_chip(parent: &mut ChildSpawnerCommands, fonts: &UiFonts, ke
 // 歌单详情
 // ---------------------------------------------------------------------------
 
-fn build_playlist_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &UiFonts) {
+fn build_playlist_panel(
+    parent: &mut ChildSpawnerCommands,
+    state: &AppState,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+) {
     let loaded_songs: Option<Arc<Vec<Song>>> = match &state.playlist {
         LoadState::Loaded(playlist) => Some(Arc::new(playlist.tracks.clone())),
         _ => None,
@@ -953,16 +1032,21 @@ fn build_playlist_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fon
                 Node {
                     padding: UiRect::axes(px(11.0), px(7.0)),
                     border_radius: BorderRadius::all(px(11.0)),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: px(3.0),
                     flex_shrink: 0.0,
                     ..default()
                 },
                 BackgroundColor(fill_chip()),
             ))
+            .hover_background(fill_chip(), Color::srgba(1.0, 1.0, 1.0, 0.12))
             .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
                 leave_playlist(&mut state);
             })
             .with_children(|button| {
-                spawn_text(button, &fonts.regular, "‹ 返回", 11.5, text_secondary());
+                button.spawn(icon(icons, Icon::ChevronLeft, text_secondary(), 13.0));
+                spawn_text(button, &fonts.medium, "返回", 11.5, text_secondary());
             });
 
             row.spawn(Node {
@@ -1114,6 +1198,7 @@ fn build_playlist_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fon
                         spawn_song_row(
                             list,
                             fonts,
+                            icons,
                             song,
                             index,
                             is_current,
@@ -1144,7 +1229,12 @@ fn build_playlist_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fon
 // 正在播放全屏页
 // ---------------------------------------------------------------------------
 
-fn build_now_playing_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &UiFonts) {
+fn build_now_playing_panel(
+    parent: &mut ChildSpawnerCommands,
+    state: &AppState,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+) {
     parent
         .spawn(Node {
             width: percent(100.0),
@@ -1327,7 +1417,7 @@ fn build_now_playing_panel(parent: &mut ChildSpawnerCommands, state: &AppState, 
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                column_gap: px(18.0),
+                column_gap: px(14.0),
                 ..default()
             })
             .with_children(|controls| {
@@ -1335,27 +1425,65 @@ fn build_now_playing_panel(parent: &mut ChildSpawnerCommands, state: &AppState, 
                 controls
                     .spawn((
                         Node {
-                            padding: UiRect::axes(px(10.0), px(6.0)),
-                            border_radius: BorderRadius::all(px(11.0)),
+                            width: px(36.0),
+                            height: px(36.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            border_radius: BorderRadius::all(px(50.0)),
+                            flex_shrink: 0.0,
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(1.0, 0.557, 0.478, 0.14)),
+                        BackgroundColor(Color::srgba(1.0, 0.557, 0.478, 0.12)),
                     ))
+                    .hover_background(
+                        Color::srgba(1.0, 0.557, 0.478, 0.12),
+                        Color::srgba(1.0, 0.557, 0.478, 0.24),
+                    )
                     .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
                         if state.current_song().is_some() {
                             toggle_like(&mut state);
                         }
                     })
                     .with_children(|button| {
-                        spawn_dynamic_text(button, fonts, "♥", 15.0, DynamicLabel::Heart);
+                        button.spawn((
+                            DynamicIcon::Heart,
+                            icon(icons, Icon::Heart, text_tertiary(), 16.0),
+                        ));
                     });
 
-                spawn_clickable_text(controls, fonts, "|◀", 16.0, text_secondary(), prev_track);
+                // 上一首
                 controls
                     .spawn((
                         Node {
-                            width: px(46.0),
-                            height: px(46.0),
+                            width: px(38.0),
+                            height: px(38.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            border_radius: BorderRadius::all(px(12.0)),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        BackgroundColor(Color::NONE),
+                    ))
+                    .hover_background(Color::NONE, Color::srgba(1.0, 1.0, 1.0, 0.07))
+                    .observe(
+                        |_: On<PointerClick>,
+                         mut state: ResMut<AppState>,
+                         source: Res<SourceService>,
+                         audio: Res<crate::audio::AudioService>| {
+                            prev_track(&mut state, &source, &audio);
+                        },
+                    )
+                    .with_children(|button| {
+                        button.spawn(icon(icons, Icon::Previous, text_secondary(), 19.0));
+                    });
+
+                // 播放 / 暂停
+                controls
+                    .spawn((
+                        Node {
+                            width: px(48.0),
+                            height: px(48.0),
                             border_radius: BorderRadius::all(px(50.0)),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
@@ -1364,6 +1492,7 @@ fn build_now_playing_panel(parent: &mut ChildSpawnerCommands, state: &AppState, 
                         },
                         BackgroundColor(accent_ice()),
                     ))
+                    .hover_background(accent_ice(), Color::srgba(0.68, 0.96, 1.0, 1.0))
                     .observe(
                         |_: On<PointerClick>,
                          mut state: ResMut<AppState>,
@@ -1373,29 +1502,61 @@ fn build_now_playing_panel(parent: &mut ChildSpawnerCommands, state: &AppState, 
                         },
                     )
                     .with_children(|play| {
-                        spawn_dynamic_text(play, fonts, "▶", 17.0, DynamicLabel::PlayGlyph);
+                        play.spawn((
+                            DynamicIcon::PlayGlyph,
+                            icon(icons, Icon::Play, ink_deep(), 19.0),
+                        ));
                     });
-                spawn_clickable_text(
-                    controls,
-                    fonts,
-                    "▶|",
-                    16.0,
-                    text_secondary(),
-                    |state, source, _audio| next_track(state, source),
-                );
+
+                // 下一首
                 controls
                     .spawn((
                         Node {
-                            padding: UiRect::axes(px(11.0), px(6.0)),
+                            width: px(38.0),
+                            height: px(38.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            border_radius: BorderRadius::all(px(12.0)),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        BackgroundColor(Color::NONE),
+                    ))
+                    .hover_background(Color::NONE, Color::srgba(1.0, 1.0, 1.0, 0.07))
+                    .observe(
+                        |_: On<PointerClick>,
+                         mut state: ResMut<AppState>,
+                         source: Res<SourceService>| {
+                            next_track(&mut state, &source);
+                        },
+                    )
+                    .with_children(|button| {
+                        button.spawn(icon(icons, Icon::Next, text_secondary(), 19.0));
+                    });
+
+                // 循环模式
+                controls
+                    .spawn((
+                        Node {
+                            padding: UiRect::axes(px(11.0), px(7.0)),
                             border_radius: BorderRadius::all(px(11.0)),
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: px(6.0),
+                            flex_shrink: 0.0,
                             ..default()
                         },
                         BackgroundColor(fill_chip()),
                     ))
+                    .hover_background(fill_chip(), Color::srgba(1.0, 1.0, 1.0, 0.12))
                     .observe(|_: On<PointerClick>, mut state: ResMut<AppState>| {
                         toggle_repeat(&mut state);
                     })
                     .with_children(|button| {
+                        button.spawn((
+                            DynamicIcon::Repeat,
+                            icon(icons, Icon::Repeat, text_secondary(), 15.0),
+                        ));
                         spawn_dynamic_text(button, fonts, "列表循环", 11.0, DynamicLabel::Repeat);
                     });
             });
@@ -1467,36 +1628,6 @@ fn spawn_dynamic_text(
             Pickable::IGNORE,
         ))
         .id()
-}
-
-fn spawn_clickable_text(
-    parent: &mut ChildSpawnerCommands,
-    fonts: &UiFonts,
-    content: &str,
-    size: f32,
-    color: Color,
-    action: fn(&mut AppState, &SourceService, &crate::audio::AudioService),
-) {
-    parent
-        .spawn((
-            Node {
-                padding: UiRect::axes(px(8.0), px(6.0)),
-                border_radius: BorderRadius::all(px(10.0)),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-        ))
-        .observe(
-            move |_: On<PointerClick>,
-                  mut state: ResMut<AppState>,
-                  source: Res<SourceService>,
-                  audio: Res<crate::audio::AudioService>| {
-                action(&mut state, &source, &audio);
-            },
-        )
-        .with_children(|button| {
-            spawn_text(button, &fonts.regular, content, size, color);
-        });
 }
 
 fn spawn_seek_track(parent: &mut ChildSpawnerCommands) {
@@ -1577,7 +1708,12 @@ fn spawn_seek_track(parent: &mut ChildSpawnerCommands) {
 // 音乐库
 // ---------------------------------------------------------------------------
 
-fn build_library_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &UiFonts) {
+fn build_library_panel(
+    parent: &mut ChildSpawnerCommands,
+    state: &AppState,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+) {
     let tab = state.library_tab;
 
     parent
@@ -1669,7 +1805,7 @@ fn build_library_panel(parent: &mut ChildSpawnerCommands, state: &AppState, font
         });
 
     if tab == LibraryTab::Cloud {
-        build_cloud_playlists(parent, state, fonts);
+        build_cloud_playlists(parent, state, fonts, icons);
         return;
     }
 
@@ -1714,6 +1850,7 @@ fn build_library_panel(parent: &mut ChildSpawnerCommands, state: &AppState, font
                 spawn_song_row(
                     list,
                     fonts,
+                    icons,
                     song,
                     index,
                     is_current,
@@ -1842,7 +1979,12 @@ fn spawn_list_header(
         });
 }
 
-fn build_cloud_playlists(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &UiFonts) {
+fn build_cloud_playlists(
+    parent: &mut ChildSpawnerCommands,
+    state: &AppState,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+) {
     let Some(account) = &state.account else {
         spawn_library_empty(
             parent,
@@ -1958,7 +2100,7 @@ fn build_cloud_playlists(parent: &mut ChildSpawnerCommands, state: &AppState, fo
                 })
                 .with_children(|list| {
                     for playlist in playlists.iter().take(8) {
-                        spawn_playlist_row(list, fonts, playlist);
+                        spawn_playlist_row(list, fonts, icons, playlist);
                     }
                 });
             spawn_text(
@@ -1979,7 +2121,12 @@ fn build_cloud_playlists(parent: &mut ChildSpawnerCommands, state: &AppState, fo
 // 播放队列抽屉
 // ---------------------------------------------------------------------------
 
-fn build_queue_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &UiFonts) {
+fn build_queue_panel(
+    parent: &mut ChildSpawnerCommands,
+    state: &AppState,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+) {
     parent
         .spawn(Node {
             width: percent(100.0),
@@ -2203,7 +2350,7 @@ fn build_queue_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fonts:
                         },
                     )
                     .with_children(|button| {
-                        spawn_text(button, &fonts.regular, "×", 12.0, text_secondary());
+                        button.spawn(icon(icons, Icon::Close, text_secondary(), 12.0));
                     });
                 });
             }
@@ -2249,9 +2396,11 @@ fn build_queue_panel(parent: &mut ChildSpawnerCommands, state: &AppState, fonts:
 // 通用列表 / 空态 / 错误组件
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_song_row(
     parent: &mut ChildSpawnerCommands,
     fonts: &UiFonts,
+    icons: &IconLibrary,
     song: &Song,
     index: usize,
     is_current: bool,
@@ -2274,7 +2423,17 @@ fn spawn_song_row(
     } else {
         format!("{} · {}", song.short_artist(), song.album)
     };
-    let glyph = if is_playing { "Ⅱ" } else { "▶" };
+    let glyph_icon = if is_playing { Icon::Pause } else { Icon::Play };
+    let idle_background = if is_current {
+        Color::srgba(0.545, 0.914, 1.0, 0.13)
+    } else {
+        Color::srgba(1.0, 1.0, 1.0, 0.035)
+    };
+    let hover_background_color = if is_current {
+        Color::srgba(0.545, 0.914, 1.0, 0.19)
+    } else {
+        Color::srgba(1.0, 1.0, 1.0, 0.075)
+    };
 
     parent
         .spawn((
@@ -2289,12 +2448,9 @@ fn spawn_song_row(
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(if is_current {
-                Color::srgba(0.545, 0.914, 1.0, 0.13)
-            } else {
-                Color::srgba(1.0, 1.0, 1.0, 0.035)
-            }),
+            BackgroundColor(idle_background),
         ))
+        .hover_background(idle_background, hover_background_color)
         .observe(
             move |_: On<PointerClick>,
                   mut state: ResMut<AppState>,
@@ -2379,17 +2535,16 @@ fn spawn_song_row(
                 11.0,
                 text_tertiary(),
             );
-            spawn_text(
-                row,
-                &fonts.bold,
-                glyph,
-                10.5,
+            row.spawn(icon(
+                icons,
+                glyph_icon,
                 if is_current {
                     accent_ice()
                 } else {
-                    text_secondary()
+                    text_tertiary()
                 },
-            );
+                12.0,
+            ));
         });
 }
 
@@ -2499,6 +2654,7 @@ fn build_login_modal(
     state: &AppState,
     fonts: &UiFonts,
     glass: &GlassLibrary,
+    icons: &IconLibrary,
 ) {
     parent
         .spawn((
@@ -2560,7 +2716,7 @@ fn build_login_modal(
                         },
                     )
                     .with_children(|button| {
-                        spawn_text(button, &fonts.regular, "×", 15.0, text_secondary());
+                        button.spawn(icon(icons, Icon::Close, text_secondary(), 15.0));
                     });
                 });
 
@@ -2577,7 +2733,7 @@ fn build_login_modal(
             if let Some(account) = &state.account {
                 build_account_view(panel, account, fonts);
             } else {
-                build_qr_view(panel, state, fonts);
+                build_qr_view(panel, state, fonts, icons);
             }
         });
 }
@@ -2700,7 +2856,12 @@ fn build_account_view(parent: &mut ChildSpawnerCommands, account: &Account, font
         });
 }
 
-fn build_qr_view(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &UiFonts) {
+fn build_qr_view(
+    parent: &mut ChildSpawnerCommands,
+    state: &AppState,
+    fonts: &UiFonts,
+    icons: &IconLibrary,
+) {
     // 二维码区域
     parent
         .spawn(Node {
@@ -2839,6 +3000,7 @@ fn build_qr_view(parent: &mut ChildSpawnerCommands, state: &AppState, fonts: &Ui
                     },
                 )
                 .with_children(|button| {
+                    button.spawn(icon(icons, Icon::Refresh, ink_deep(), 14.0));
                     spawn_text(button, &fonts.bold, "刷新二维码", 13.0, ink_deep());
                 });
             }

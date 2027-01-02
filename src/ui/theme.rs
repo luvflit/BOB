@@ -9,19 +9,19 @@ pub fn text_primary() -> Color {
     Color::srgba(0.961, 0.973, 1.0, 0.96)
 }
 
-/// 次要文字（#F5F8FF / 66%）
+/// 次要文字（#F5F8FF / 72%）
 pub fn text_secondary() -> Color {
-    Color::srgba(0.961, 0.973, 1.0, 0.66)
+    Color::srgba(0.961, 0.973, 1.0, 0.72)
 }
 
-/// 辅助说明文字（#F5F8FF / 44%）
+/// 辅助说明文字（#F5F8FF / 58%，对深色面板约 4.8:1）
 pub fn text_tertiary() -> Color {
-    Color::srgba(0.961, 0.973, 1.0, 0.45)
+    Color::srgba(0.961, 0.973, 1.0, 0.58)
 }
 
-/// 更弱的提示文字 / 非当前歌词（#F5F8FF / 30%）
+/// 更弱的提示文字 / 远离当前句的歌词（#F5F8FF / 44%）
 pub fn text_hint() -> Color {
-    Color::srgba(0.961, 0.973, 1.0, 0.30)
+    Color::srgba(0.961, 0.973, 1.0, 0.44)
 }
 
 // ---------- 强调色 ----------

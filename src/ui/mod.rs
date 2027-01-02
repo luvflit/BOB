@@ -6,6 +6,7 @@
 //! - 推荐卡片 / 列表行 y 636..760，播放坞 y 778..872
 
 pub mod dynamic;
+pub mod icons;
 pub mod shell;
 pub mod sync;
 pub mod theme;
@@ -75,18 +76,21 @@ impl Plugin for BobUiPlugin {
     }
 }
 
-/// 随包字体句柄。
+/// 随包字体句柄（Regular / Medium / Bold 三个字重）。
 #[derive(Resource, Clone, Debug)]
 pub struct UiFonts {
     pub regular: Handle<Font>,
+    pub medium: Handle<Font>,
     pub bold: Handle<Font>,
 }
 
 fn setup_fonts(mut commands: Commands, assets: Res<AssetServer>) {
     commands.insert_resource(UiFonts {
         regular: assets.load("fonts/NotoSansCJKsc-Regular.otf"),
+        medium: assets.load("fonts/NotoSansCJKsc-Medium.otf"),
         bold: assets.load("fonts/NotoSansCJKsc-Bold.otf"),
     });
+    commands.insert_resource(icons::IconLibrary::load(&assets));
 }
 
 type InputTargets = Or<(With<SearchInput>, With<CookieInput>)>;
@@ -200,8 +204,6 @@ pub enum DynamicLabel {
     DockArtist,
     CurrentTime,
     TotalTime,
-    PlayGlyph,
-    Heart,
     Repeat,
     Status,
     LikedCount,
@@ -221,6 +223,17 @@ pub enum DynamicLabel {
 /// 登录弹窗的根节点（全屏遮罩，子节点按状态重建）。
 #[derive(Component)]
 pub struct LoginModalRoot;
+
+/// 需要随播放状态动态更新的图标。
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DynamicIcon {
+    /// 红心（空心 / 实心 + 颜色）
+    Heart,
+    /// 播放键（▶ / Ⅱ / 加载中）
+    PlayGlyph,
+    /// 循环模式（列表循环 / 单曲循环 / 顺序播放）
+    Repeat,
+}
 
 /// 需要随窗口尺寸自适应布局的顶层面板。
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -271,4 +284,28 @@ pub(crate) fn spacer(parent: &mut ChildSpawnerCommands, height: f32) {
         },
         Pickable::IGNORE,
     ));
+}
+
+/// 为可点击控件添加统一的 hover 背景反馈。
+pub trait HoverFeedbackExt {
+    fn hover_background(&mut self, idle: Color, hover: Color) -> &mut Self;
+}
+
+impl HoverFeedbackExt for EntityCommands<'_> {
+    fn hover_background(&mut self, idle: Color, hover: Color) -> &mut Self {
+        self.observe(
+            move |_over: On<PointerOver>, mut colors: Query<&mut BackgroundColor>| {
+                if let Ok(mut color) = colors.get_mut(_over.entity) {
+                    color.0 = hover;
+                }
+            },
+        )
+        .observe(
+            move |_out: On<PointerOut>, mut colors: Query<&mut BackgroundColor>| {
+                if let Ok(mut color) = colors.get_mut(_out.entity) {
+                    color.0 = idle;
+                }
+            },
+        )
+    }
 }

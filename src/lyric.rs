@@ -70,11 +70,61 @@ fn parse_line(line: &str) -> (Vec<u64>, String) {
     (times, rest.trim().to_string())
 }
 
+/// 判断一行是否为歌词元数据（作词 / 作曲 / 编曲 / 制作人等），
+/// 这类行不应混在歌词滚动区里。
+///
+/// 规则：以常见制作人员前缀开头，且前缀后紧跟冒号（`:` 或 `：`，允许空格）。
+pub fn is_credit_line(text: &str) -> bool {
+    const PREFIXES: [&str; 31] = [
+        "作词",
+        "作曲",
+        "编曲",
+        "制作人",
+        "制作",
+        "监制",
+        "出品",
+        "企划",
+        "统筹",
+        "发行",
+        "混音",
+        "母带",
+        "和声",
+        "录音",
+        "音频编辑",
+        "人声编辑",
+        "吉他",
+        "贝斯",
+        "鼓",
+        "弦乐",
+        "键盘",
+        "钢琴",
+        "小提琴",
+        "大提琴",
+        "配唱",
+        "编写",
+        "OP",
+        "SP",
+        "ISRC",
+        "词",
+        "曲",
+    ];
+    let trimmed = text.trim_start();
+    for prefix in PREFIXES {
+        if let Some(rest) = trimmed.strip_prefix(prefix) {
+            let rest = rest.trim_start();
+            if rest.starts_with(':') || rest.starts_with('：') {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn parse_raw(text: &str) -> Vec<(u64, String)> {
     let mut entries: Vec<(u64, String)> = Vec::new();
     for line in text.lines() {
         let (times, content) = parse_line(line);
-        if times.is_empty() || content.is_empty() {
+        if times.is_empty() || content.is_empty() || is_credit_line(&content) {
             continue;
         }
         for time in times {
@@ -128,24 +178,6 @@ pub fn active_line(lines: &[LyricLine], position_ms: u64) -> Option<usize> {
     active
 }
 
-/// 取以 `active` 为中心、共 `count` 行的窗口，返回 (行下标, 歌词行) 列表。
-pub fn window_around(
-    lines: &[LyricLine],
-    active: Option<usize>,
-    count: usize,
-) -> Vec<(usize, &LyricLine)> {
-    if lines.is_empty() || count == 0 {
-        return Vec::new();
-    }
-    let center = active.unwrap_or(0);
-    let before = count / 2;
-    let mut start = center.saturating_sub(before);
-    if start + count > lines.len() {
-        start = lines.len().saturating_sub(count);
-    }
-    lines.iter().enumerate().skip(start).take(count).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,14 +196,41 @@ mod tests {
     }
 
     #[test]
-    fn parses_sorted_lines_with_multiple_tags() {
+    fn parses_sorted_lines_with_multiple_tags_and_filters_credits() {
         let lines = parse_lrc(LRC, "");
         let times: Vec<u64> = lines.iter().map(|line| line.time_ms).collect();
-        assert_eq!(times, vec![0, 1_000, 2_500, 3_250, 4_000, 5_000]);
-        assert_eq!(lines[1].text, "第一句");
-        assert_eq!(lines[2].text, "第二句");
-        assert_eq!(lines[3].text, "重复句");
-        assert_eq!(lines[5].text, "重复句");
+        // [00:00.000] 作词 : 某人 被当作元数据过滤。
+        assert_eq!(times, vec![1_000, 2_500, 3_250, 4_000, 5_000]);
+        assert_eq!(lines[0].text, "第一句");
+        assert_eq!(lines[1].text, "第二句");
+        assert_eq!(lines[2].text, "重复句");
+        assert_eq!(lines[3].text, "第四句");
+        assert_eq!(lines[4].text, "重复句");
+    }
+
+    #[test]
+    fn credits_are_recognized_with_halfwidth_and_fullwidth_colons() {
+        for text in [
+            "作词 : 米果",
+            "作曲: 高橋優",
+            "编曲：池窪浩一",
+            "制作人 : 许嵩",
+            "混音 : 张三",
+            "母带：李四",
+            "OP：某某公司",
+            "ISRC：CN-XXX",
+        ] {
+            assert!(is_credit_line(text), "should be credit: {text}");
+        }
+        for text in [
+            "这一路上走走停停",
+            "作词的人",
+            "作曲家的夜晚",
+            "词不达意",
+            "今天天气不错",
+        ] {
+            assert!(!is_credit_line(text), "should be lyric: {text}");
+        }
     }
 
     #[test]
@@ -201,32 +260,18 @@ mod tests {
     fn empty_lrc_yields_empty_vec() {
         assert!(parse_lrc("", "").is_empty());
         assert!(parse_lrc("[ti:only metadata]", "").is_empty());
+        assert!(parse_lrc("[00:01.000]作词 : 某人\n[00:02.000]作曲：某人\n", "").is_empty());
     }
 
     #[test]
     fn active_line_tracks_position() {
         let lines = parse_lrc(LRC, "");
-        assert_eq!(active_line(&lines, 0), Some(0));
-        assert_eq!(active_line(&lines, 999), Some(0));
-        assert_eq!(active_line(&lines, 1_000), Some(1));
-        assert_eq!(active_line(&lines, 4_999), Some(4));
-        assert_eq!(active_line(&lines, 99_000), Some(5));
+        assert_eq!(active_line(&lines, 0), None);
+        assert_eq!(active_line(&lines, 999), None);
+        assert_eq!(active_line(&lines, 1_000), Some(0));
+        assert_eq!(active_line(&lines, 2_500), Some(1));
+        assert_eq!(active_line(&lines, 4_999), Some(3));
+        assert_eq!(active_line(&lines, 99_000), Some(4));
         assert_eq!(active_line(&[], 1000), None);
-    }
-
-    #[test]
-    fn window_is_centered_and_clamped() {
-        let lines = parse_lrc(LRC, "");
-        let window = window_around(&lines, Some(2), 3);
-        assert_eq!(window.len(), 3);
-        assert_eq!(window[0].0, 1);
-        assert_eq!(window[1].0, 2);
-        assert_eq!(window[2].0, 3);
-
-        let end = window_around(&lines, Some(5), 3);
-        assert_eq!(end[0].0, 3);
-        assert_eq!(end[2].0, 5);
-
-        assert!(window_around(&[], Some(0), 3).is_empty());
     }
 }
